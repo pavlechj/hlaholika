@@ -1,0 +1,57 @@
+číslo ozn. hárku,Ročník,Koľko písmen má hlaholika? (správna odpoveď 38),Koľko písmen gr. abecedy je možné priradiť k hlaholským hláskam (zvukom)? (správna odpoveď 27),Musel sa Konšatntín išpirovať písmenami iného jazyka pri všetkých hláskach? (logickejšia odpoveď: nie),"Sčítaj a napíš, koľkokrát si pri porovnaní vybral možnosti ""určite áno"" + ""skôr áno""",Overenie,Čo si teraz myslíš o učebnicovej definícii o hlaholike?,"Hlaholika sa na grécke písmo:
+
+Podobá = P
+Nepodobá (Čiastočné spochybnenie) = N
+Nejasné = NJ
+Irelevantné = IR","Počet ""určite áno""","počet ""skôr áno""","počet ""skôr nie""","počet ""určite nie""","počet ""neviem""",počet vynechaných možností (nebola označená žiadna),
+1,1.,38,27,áno,16,16,"""Náročný štýl písma.""",IR,2,14,2,0,20,0,38
+2,1.,38,27,áno,17,17,"""Náročný štýl písma.""",IR,11,6,0,3,18,0,38
+3,1.,38,27,áno,21,21,"""Náročný štýl písma. Je stručne vysvetlená, rôznymi znakmi.""",IR,2,19,8,0,9,0,38
+4,1.,38,26,nie,3,3,"""Naši slovanský predkovia v 9. stor. písali hlaholikou (prvé písmo zostavené na základe malej gréckej abecedy.) Skoro vôbec sa nepodobajú.""",N,0,3,4,31,0,0,38
+5,1.,38,28,nie,7,7,"""Že nebola zostavená na základe malej g. abecedy ale bola iba čiastočne inšpirovaná.""",N,3,4,3,25,0,3,38
+6,1.,38,14,áno,2,2,"""Niektoré, ale málo znakov sa podobajú.""",N,0,2,26,0,1,9,38
+7,1.,38,26,nie,8,8,"""Podľa mňa to je dobre definované, ale aj si myslím, že sa inšpiroval inými abecedami.""",NJ,1,7,1,26,3,0,38
+8,1.,38,26,nie,8,8,"""Je to stručne, ale zároveň dobre definované.""",P,1,7,2,26,2,0,38
+9,1. ,38,27,nie,6,6,"""Podľa mňa nehovorí pravdu a tie hlaholské písmená sa skoro vôbec nepodobajú s gréckymi.""",N,1,5,1,29,2,0,38
+10,1. ,38,27,nie,8,8,"""Hlaholika podľa mňa moc nevznikla na základe malej gréckej abecedy. Nehovorí pravdu. Viac si ho vymyslel. Bol asi pod vplyvom alkoholu.""",N,2,6,8,22,0,0,38
+11,1.,38,14,nie,9,9,"""Myslím si, že tie písmená sa na grécke písmená až tak nepodobajú. Skôr si myslím, že si vytvoril úplne inú ""abecedu"" a pri niektorých písmenkách to je len náhoda, že sa podobajú.""",N,3,6,7,22,0,0,38
+12,1.,38,14,áno,8,8,"""Podľa mňa sa to vôbec nepodobá. Je to pomiešané a hlaholika je viac náročnejšia. Neviem si predstaviť písať hlaholikou.""",N,1,7,2,28,0,0,38
+13,1.,38,20,nie,8,9,"""Myslím si, že sa veľmi nepodobá gréckej abecede.""",N,2,7,19,9,1,0,38
+14,1.,38,20,nie,15,15,(vynechané),-,2,13,6,13,4,0,38
+15,1.,38,36,áno,10,10,"""Skoro všetky písmenká sú podobné ako teraz.""",NJ,1,9,17,10,0,1,38
+16,1.,38,36,áno,13,13,"""Vo väčšine prípadov sú podobné.""",P,0,13,14,11,0,0,38
+17,1.,38,27,nie,7,7,"""Že nehovorí pravdu. Vôbec sa to nepodobá. Povymýšľal si. Bol pomätený.""",N,1,6,8,23,0,0,38
+18,2.,38,27,nie,19,19,"""Neviem, :D ale sú tam isté nezrovnalosti, ktoré by maly jazykovedci zvážiť. Tie znaky nie sú určite rovnaké, len sa ""lízli"" o grécku abecedu.""",N,4,15,4,10,4,1,38
+19,2. ,38,38,nie,10,10,"""Korupcia histórie má záver v našich nevedomostiach pravej reality a falošných informáciách, ktoré sa učíme bez otázok ako: ""Je toto dôveryhodná a pravdivá informácia?"" Vysvetlenie pre deti: To čo je napísané v učebniciach veľakrát nemusí byť správna informácia, ale len zosumarizovaný uzáver. Nie nemyslím si, že vznikli z gréckej abecedy.""",N,3,7,7,10,0,11,38
+20,2. ,38,13,áno,10,10,"""Podľa mňa pôvod hlaholiky je z gréckych písmen.""",P,2,8,7,10,11,0,38
+21,2.,38,13,áno,12,12,"""Myslím si, že pôvod písmen nie je iba z gréckych písmen.""",N,2,10,11,4,11,0,38
+22,2.,38,13,áno,14,14,"""Vznikla z písmen rôznych abecied na svete.""",N,1,13,11,5,8,0,38
+23,2.,38,13,áno,5,5,"""Pôvod hlaholiky je veľmi zaujímavý a fascinujúci, keďže vznikla z rôznych gréckych písmen a ""znakov"".""",NJ,1,4,8,11,13,1,38
+24,2.,38,13,áno,10,10,"""Podľa mňa je to stručne tam popísané - celkom fajn.""",P,2,8,5,13,9,1,38
+25,2.,38,27,nie,7,7,"""Že sa určite inšpiroval aj malými písmenami gréckej abecedy, ale možno nie vo všetkom.""",P,2,5,14,17,0,0,38
+26,2. ,29,13,nie,12,12,"""Je dosť ťažká.""",IR,4,8,12,14,0,0,38
+27,2. ,38,13,nie,14,14,"""Že definícia ""pochádza z malých písmen gréckej abecedy"" je skôr nie ako áno, lebo 38-14=24. 24 písmen je skôr nie/nie.""",N,9,5,5,19,0,0,38
+28,2. ,38,13,nie,23,23,"""Väčšina písmen boli veľmi podobné, myslím si že určite viac ako 50% písmen vychádza z gréckej abecedy.""",P,2,21,14,1,0,0,38
+29,2.,38,27,nie,14,14,"""Niektoré písmená sú dosť podobné ako udáva poučka, ale veľa písmen nie. Podľa mňa Konštantín v tom videl podobnosť o dôvod prečo tak má vypadať.""",N,7,7,6,7,0,11,38
+30,3.,38,27,nie,5,5,"""Konštantín určite sa inšpiroval malou gréckou abecedou, ale asi nie až tak, že ju celú skopíroval dosť využíval asi aj svoju kreativitu.""",N,3,2,4,27,0,2,38
+31,3.,38,27,nie,5,5,"""Že sa mohol inšpirovať, ale nemyslím si, že na základe gréc. abecedy vytvoril hlaholiku.""",N,2,3,5,26,0,2,38
+32,3.,38,27,nie,5,5,"""Niektorými pásmenami sa asi inšpiroval, ale nemyslím si, že hlaholiku vytvoril na základe gréckej abecedy.""",N,1,4,1,32,0,0,38
+33,3.,38,28,áno,3,13,"""V matike to tak neni, je to komplikovanjšie, ale to čo sa učí v škole podľa mňa stačí.""",N,4,9,12,11,2,0,38
+34,3.,38,27,(vynechané),7,7,"""Ja osobne si myslím, že to nie je pravda podľa mňa z veľkej gréckej abecedy alebo úplne iné (alebo som slepá :)). Je to inšpiráciou, ale nie úplne.""",N,3,4,5,14,0,12,38
+35,3.,38,27,nie,6,6,"""Určite bola inšpirovaná, aspoň trochu, gréckou abecedou, ale viac-menej bola obmenená novými znakmi, ktoré si  Konštantín vymslel.""",N,3,3,3,27,0,2,38
+36,3.,38,36,nie,38,38,"""Nejednotné - nie všetko.""",N,0,38,0,0,0,0,38
+37,3.,38,27,nie,4,4,"""Myslím si, že je inšpirovaná niektorými písmenami, ale viaceré sa mi aj vôbec nepodobali, preto si myslím, že táto definícia je nepresná.""",N,3,1,4,29,0,1,38
+38,3.,38,28,nie,3,3,"""Že hlaholika sa len čiastočne inšpirovala a nie je 100% napodobnením malých písmen gréc. abecedy."" ",N,3,0,5,20,10,0,38
+39,3. ,38,28,nie,11,17,"""Je to veľmi zjednodušená definícia, Konštantín sa inšpiroval no nevieme či to je priamo z gréckej a. vytvorené. Veľmi nepresná definícia.""",N,9,8,3,6,0,12,38
+40,4.,38,27,áno,8,8,"""U niektorých písmen sú isté náznaky inšpirovania až podoby. Iba z časti tá definícia sedí.""",N,0,8,7,22,0,1,38
+41,4. ,38,36,nie,8,8,"""Asi niektoré písmená vznikli z podobnosti. Neviem čo si o tom myslieť, no rozhodne to je zaujímavé. :)""",NJ,4,4,8,19,0,3,38
+42,4.,38,36,nie,11,11,"""Je pravdivá tak na 50%. Inšpirovaná byť môže, ale ozaj iba trochu.""",N,1,10,10,6,0,11,38
+43,4.,38,20,nie,14,14,"""Má pravdu len sčasti, bude tam nejaký háčik.""",NJ,9,5,10,14,0,0,38
+44,4. ,38,21,nie,29,29,"""Myslím si, že je pravdivá, ale neplatí to pre všetky písmená.""",N,16,13,0,3,6,0,38
+45,4.,38,26,nie,(vynechané),23,"""Niektoré písmená môžu byt inšpirované gréckou abecedou.""",P,11,12,9,6,0,0,38
+46,4.,38,27,nie,19,19,"""Podľa mňa definícia nie je na 100%  podložená, pretože hlaholika nemusí byť zložená iba z malými gréckymi písmenami, ale môžu byť prebraté aj s inými písmenami iných jazykov (napr. latinčina, hebrejčina).""",N,6,13,5,14,0,0,38
+47,4. ,35,22,áno,20,20,"""Myslím, že sa malou gréckou abecedou určite inšpiroval, ale nie na všetky písmená. Keď tak, pol písmen bolo inšpirovsných, pol si sám vymyslel.""",N,8,12,15,3,0,0,38
+48,4.,35,27,nie,21,21,"""Je to silne inšpirované z * krúžkov a niečo domyslené asi aj zbytočne.""",IR,9,12,5,12,0,0,38
+49,4.,38,27,nie,12,12,"""Učebnica len definuje primárnu inšpiráciu; veci mohli byť upravené; zmenené; ale aj dotvorené pripísané podľa jeho skúsenosti a múdrosti (vzhľadom na znalosť slovanského jazyka).""",NJ,7,5,10,14,0,2,38
+50,4.,38,36,nie,11,11,"Myslím si, že je to iba z časti z malých písmen gréckej abecedy, lebo niektoré písmená sa nezhodujú.""",N,1,10,11,16,0,0,38
+51,4.,38,36,nie,10,10,"""Ani sa mi nezdá, žeby bola hlaholika vytvorená na základe malých písmen gréckej abecedy. Ten rozdiel mi príde veľmi veľký.""",N,1,9,12,15,1,0,38

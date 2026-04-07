@@ -1,0 +1,6 @@
+arviz
+matplotlib
+numpy
+polars
+pymc
+scipy
