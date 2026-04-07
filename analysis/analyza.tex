@@ -1,0 +1,1510 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[slovak]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{csquotes}
+\usepackage{parskip}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{url}
+
+\geometry{margin=2.5cm}
+
+\title{Analýza žiackych predstáv o hlaholike}
+\author{Veronika Pavlechová\\{\small Štatistická analýza: Mgr.\ Ján Pavlech}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{Zber dát}
+% ============================================================
+
+\textbf{TODO Veronika:} vypln, ako si dáta zbierala (napr. kedy, kde, s akými triedami,
+aká bola metodika workshopu, čo žiaci robili pred vypĺňaním pracovného listu, atď.)
+
+\newpage
+
+% ============================================================
+\section{Technická časť}
+% ============================================================
+
+\subsection{Predspracovanie dát}
+
+Surové dáta sú uložené vo formáte CSV v súboroch \texttt{data/01\_raw/pracovny\_list.csv}
+a \texttt{data/01\_raw/pismena.csv}.
+Predspracovanie bolo implementované v jazyku Python s využitím knižnice Polars
+a výsledky sú uložené ako Parquet súbory v \texttt{data/02\_intermediate/}.
+
+\subsubsection*{Postup predspracovanie}
+
+\begin{enumerate}
+    \item \textbf{Načítanie CSV.}
+        Súbor obsahuje hlavičku s viacriadkovým poľom (stĺpec s hodnotami P/N/NJ/IR),
+        ktorú Polars správne rozpozná vďaka uvodzovkám v CSV.
+        Všetky stĺpce sú načítané ako reťazce (\texttt{Utf8}) a následne pretypované.
+
+    \item \textbf{Premenovanie stĺpcov.}
+        Pôvodné dlhé slovenské názvy sú nahradené krátkymi technickými názvami
+        (napr. \texttt{q\_pocet\_pismen}, \texttt{verdict}, \texttt{rocnik}).
+        Posledný stĺpec (vždy konštanta 38) je vypustený.
+
+    \item \textbf{Čistenie hodnôt.}
+        \begin{itemize}
+            \item Stĺpec \texttt{rocnik}: odstraňujú sa medzery a bodka
+                  (napr.\ \texttt{"1. "} $\to$ \texttt{1}), pretypovanie na \texttt{Int32}.
+            \item Chýbajúce hodnoty kódované ako \texttt{(vynechané)} alebo \texttt{-}
+                  sú nahradené hodnotou \texttt{null}.
+            \item Odpoveď \texttt{q\_inspiraicia\_vsetky\_hlasky}: reťazce \texttt{"áno"}/\texttt{"nie"}
+                  sú prevedené na booleovský typ (\texttt{True}/\texttt{False}).
+        \end{itemize}
+
+    \item \textbf{Stĺpce pre súčet \enquote{áno}.}
+        Pracovný list obsahoval dva relevantné stĺpce:
+        \begin{itemize}
+            \item \texttt{pocet\_ano\_student} --- súčet, ktorý vypočítal sám žiak
+                  (testuje jeho schopnosť sčítať vlastné odpovede),
+            \item \texttt{pocet\_ano\_overenie} --- overený správny súčet (použitý v analýze).
+        \end{itemize}
+        Odvodený booleovský stĺpec \texttt{pocet\_ano\_zhoda} indikuje, či sa oba súčty zhodujú.
+
+    \item \textbf{Odvodené stĺpce.}
+        \begin{itemize}
+            \item \texttt{q\_pocet\_pismen\_spravne} --- či žiak správne uviedol 38 písmen,
+            \item \texttt{q\_grecke\_ekvivalenty\_spravne} --- či žiak správne uviedol 27 gréckych ekvivalentov,
+            \item \texttt{q\_inspiraicia\_spravne} --- či žiak správne odpovedal \enquote{nie},
+            \item \texttt{podiel\_ano} --- podiel písmen, pri ktorých žiak označil podobnosť
+                  (\texttt{pocet\_ano\_overenie}\,/\,38).
+        \end{itemize}
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Stĺpec} & \textbf{Typ} & \textbf{Popis} \\
+\midrule
+\texttt{id}                             & Int32   & Číslo označenia hárku \\
+\texttt{rocnik}                         & Int32   & Ročník (1--4) \\
+\texttt{q\_pocet\_pismen}               & Int32   & Odpoveď: počet písmen hlaholiky \\
+\texttt{q\_pocet\_pismen\_spravne}      & Boolean & Správna odpoveď (38) \\
+\texttt{q\_grecke\_ekvivalenty}         & Int32   & Odpoveď: počet gréckych ekvivalentov \\
+\texttt{q\_grecke\_ekvivalenty\_spravne}& Boolean & Správna odpoveď (27) \\
+\texttt{q\_inspiraicia\_vsetky\_hlasky} & Boolean & Odpoveď: inšpiroval sa pri všetkých? \\
+\texttt{q\_inspiraicia\_spravne}        & Boolean & Správna odpoveď (nie) \\
+\texttt{pocet\_ano\_student}            & Int32   & Súčet podľa žiaka \\
+\texttt{pocet\_ano\_overenie}           & Int32   & Overený súčet (použitý v analýze) \\
+\texttt{pocet\_ano\_zhoda}              & Boolean & Zhodujú sa oba súčty? \\
+\texttt{komentar\_definicia}            & String  & Názor žiaka na učebnicovú definíciu \\
+\texttt{verdict}                        & String  & P / N / NJ / IR \\
+\texttt{pocet\_urcite\_ano}             & Int32   & Počet odpovedí \enquote{určite áno} \\
+\texttt{pocet\_skor\_ano}               & Int32   & Počet odpovedí \enquote{skôr áno} \\
+\texttt{pocet\_skor\_nie}               & Int32   & Počet odpovedí \enquote{skôr nie} \\
+\texttt{pocet\_urcite\_nie}             & Int32   & Počet odpovedí \enquote{určite nie} \\
+\texttt{pocet\_neviem}                  & Int32   & Počet odpovedí \enquote{neviem} \\
+\texttt{pocet\_vynechanych}             & Int32   & Počet vynechaných možností \\
+\texttt{podiel\_ano}                    & Float64 & Podiel písmen hodnotených ako podobných \\
+\bottomrule
+\end{tabular}
+\caption{Výsledné stĺpce po predspracovaní}
+\end{table}
+
+% ============================================================
+\section{Exploračná analýza}
+% ============================================================
+
+\subsection{Popis vzorky}
+
+Celkovo sa štúdie zúčastnilo 51 žiakov rozdelených do štyroch ročníkov.
+Rozloženie počtu žiakov podľa ročníka zobrazuje obrázok~\ref{fig:pocet_ziakov_rocnik}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\textwidth]{../plots/01_pocet_ziakov_rocnik.pdf}
+    \caption{Počet žiakov podľa ročníka (v zátvorkách podiel z celkovej vzorky).}
+    \label{fig:pocet_ziakov_rocnik}
+\end{figure}
+
+Najväčšiu skupinu tvorili žiaci 1.\ ročníka (17 žiakov, 33\,\%), ostatné ročníky mali 10--12 žiakov (20--24\,\%).
+
+\subsection{Faktické otázky}
+
+Pred samotným porovnávaním písmen žiaci odpovedali na tri faktické otázky,
+pri ktorých poznáme správnu odpoveď.
+Obrázok~\ref{fig:fakticke_otazky} zobrazuje podiel správnych odpovedí pre každú otázku
+a každý ročník zvlášť.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{../plots/02_fakticke_otazky_rocnik.pdf}
+    \caption{Podiel správnych odpovedí na faktické otázky podľa ročníka.}
+    \label{fig:fakticke_otazky}
+\end{figure}
+
+Otázku o počte písmen hlaholiky (38) zodpovedali správne takmer všetci žiaci vo všetkých ročníkoch.
+Otázka o počte gréckych ekvivalentov (27) bola náročnejšia, najmä pre žiakov 4.\ ročníka.
+Najväčšia variabilita medzi ročníkmi sa prejavila pri otázke o inšpirácii
+--- či sa Konštantín musel inšpirovať iným jazykom pri \emph{všetkých} hláskach
+(správna odpoveď: nie).
+Zaujímavým pozorovaním je, že podiel správnych odpovedí \emph{rastie s ročníkom}:
+žiaci vyšších ročníkov odpovedali \enquote{nie} častejšie ako žiaci nižších ročníkov.
+
+\subsection{Počet písmen hodnotených ako podobných}
+
+Kľúčovou premennou analýzy je počet z 38 porovnávaných písmen,
+pri ktorých žiak označil odpoveď \enquote{určite áno} alebo \enquote{skôr áno}.
+Obrázok~\ref{fig:pocet_podobnych} zobrazuje rozloženie tejto premennej pre všetkých žiakov
+aj zvlášť pre každý ročník.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../plots/03_pocet_podobnych.pdf}
+    \caption{Počet písmen hodnotených ako podobných gréckym (z 38).
+             Prerušovaná čiara označuje priemer.}
+    \label{fig:pocet_podobnych}
+\end{figure}
+
+Pre prehľadnosť sú hodnoty zoskupené do dvojíc (0–1, 2–3, \ldots, 38–39).
+Celkovo žiaci hodnotili ako podobné priemerne okolo 12 písmen z 38,
+čo výrazne zaostáva za učebnicovým tvrdením o pôvode hlaholiky z gréckej abecedy.
+Rozloženie je pravostranné s výrazným zhlukom pri nízkych hodnotách.
+Žiaci 4.\ ročníka vykazovali najvyšší priemer (15,5 písmen), zatiaľ čo
+žiaci 1.\ ročníka najnižší (9,8 písmen).
+
+Na overenie, či sa počet písmen hodnotených ako podobných štatisticky líši medzi ročníkmi,
+sme použili \textbf{Kruskal-Wallisov test} (neparametrická alternatíva jednofaktorovej
+ANOVA vhodná pre malé a nenormálne rozložené skupiny).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Ročník} & \textbf{n} & \textbf{Medián} & \textbf{Priemer} \\
+\midrule
+1. ročník & 17 & 8{,}0 & 9{,}8 \\
+2. ročník & 12 & 12{,}0 & 12{,}5 \\
+3. ročník & 10 & 5{,}5 & 10{,}3 \\
+4. ročník & 12 & 13{,}0 & 15{,}5 \\
+\bottomrule
+\end{tabular}
+\caption{Deskriptívne štatistiky počtu písmen hodnotených ako podobných podľa ročníka.}
+\end{table}
+
+Kruskal-Wallisov test preukázal štatisticky významný rozdiel medzi ročníkmi
+($H = 9{,}55$, $p = 0{,}023$).
+Výsledok naznačuje, že ročník žiaka súvisí s tým, koľko písmen hodnotí ako podobných
+gréckym --- žiaci vyšších ročníkov označujú celkovo viac písmen za podobné.
+
+\textbf{TODO Veronika:} zhodnoť, či sú nižšie alebo vyššie hodnoty v súlade s očakávaniami
+--- t.j.\ či žiaci, ktorí správne pochopili podstatu workshopu, by mali vykazovať
+nižší alebo vyšší počet podobných písmen.
+
+
+\subsection{Celkový verdikt}
+
+Po porovnaní všetkých 38 písmen žiaci vyjadrili svoj celkový dojem:
+\textbf{P} (Podobá sa), \textbf{N} (Nepodobá sa), \textbf{NJ} (Nejasné) alebo \textbf{IR} (Irelevantné).
+Obrázok~\ref{fig:verdict} zobrazuje podiel jednotlivých verdiktov podľa ročníka.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{../plots/04a_verdict_stacked.pdf}
+    \caption{Podiel verdiktov podľa ročníka.}
+    \label{fig:verdict}
+\end{figure}
+
+Vo všetkých ročníkoch dominuje verdikt \textbf{N} (Nepodobá sa),
+čo je v súlade s nízkymi hodnotami počtu podobných písmen.
+Verdikt \textbf{IR} (Irelevantné) sa vyskytuje vo všetkých ročníkoch okrem 3.,
+pričom najčastejší je v 1.\ ročníku (3 žiaci).
+
+\subsection{Zmena názoru po cvičení}
+
+Jednou z kľúčových otázok analýzy je, či cvičenie — porovnávanie hlaholských písmen
+s gréckymi — viedlo žiakov k zmene názoru na pôvod hlaholiky.
+
+Ako \textbf{vstupný postoj} (pred cvičením) sme použili odpoveď na otázku:
+\emph{„Musel sa Konštantín inšpirovať písmenami iného jazyka pri \textbf{všetkých} hláskach?"}
+Žiaci, ktorí odpovedali \textbf{áno}, implicitne prijali učebnicové tvrdenie o úplnom
+gréckom pôvode hlaholiky. Žiaci, ktorí odpovedali \textbf{nie}, už pred cvičením pochybovali
+o tomto tvrdení.
+
+Ako \textbf{výstupný postoj} (po cvičení) sme použili celkový verdikt žiaka:
+\textbf{P} (Podobá sa), \textbf{N} (Nepodobá sa), \textbf{NJ} (Nejasné), \textbf{IR} (Irelevantné).
+
+Obrázok~\ref{fig:sankey} zobrazuje tok žiakov medzi vstupným a výstupným postojom.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../plots/05_sankey_zmena_nazoru.pdf}
+    \caption{Sankey diagram: vstupný postoj žiaka (ľavá strana) a výstupný verdikt
+             po cvičení (pravá strana). Šírka pásov je úmerná počtu žiakov.}
+    \label{fig:sankey}
+\end{figure}
+
+Na štatistické overenie zmeny názoru sme použili \textbf{McNemarov test},
+ktorý je určený práve pre párové binárne merania toho istého konstruktu.
+Z analýzy sme vylúčili žiakov s verdiktom \textbf{NJ} (Nejasné) alebo \textbf{IR} (Irelevantné),
+pretože títo žiaci na výstupnú otázku fakticky neodpovedali ($n = 38$ po vylúčení).
+
+Obe premenné merajú rovnakú latentnú dimenziu:
+\begin{itemize}
+    \item vstup \textbf{áno} $\leftrightarrow$ výstup \textbf{P} (Podobá sa, teda gréčtina inšpirovala),
+    \item vstup \textbf{nie} $\leftrightarrow$ výstup \textbf{N} (Nepodobá sa, teda gréčtina neinšpirovala).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{Po: P (podobá sa)} & \textbf{Po: N (nepodobá sa)} \\
+\midrule
+\textbf{Pred: áno} & 3 & 7 \\
+\textbf{Pred: nie} & 4 & 24 \\
+\bottomrule
+\end{tabular}
+\caption{Kontingečná tabuľka pre McNemarov test ($n = 38$).}
+\end{table}
+
+McNemarov test využíva iba \emph{diskordantné páry} --- žiakov, ktorí zmenili názor:
+$b = 7$ (áno~$\to$~N) a $c = 4$ (nie~$\to$~P), teda $b + c = 11$.
+Presný binomický test (H$_0$: $b = c$, t.j.\ žiadna čistá zmena)
+viedol k výsledku $p = 0{,}549$.
+
+Výsledok nepreukázal štatisticky významnú \emph{čistú} zmenu názoru:
+oba smery zmeny sú zastúpené porovnateľne.
+Väčšina žiakov (27 z 38, teda 71\,\%) si svoje stanovisko zachovala.
+
+\textbf{TODO Veronika:} zhodnoť tento výsledok z lingvistického a pedagogického hľadiska.
+Zhodnoť najmä, čo znamená, že vstupný postoj neovplyvnil výsledný verdikt ---
+je to prekvapivé, alebo očakávané? Čo to hovorí o efekte cvičenia?
+
+% ============================================================
+\newpage
+\section{Ktoré písmená sú gréckeho pôvodu? (dotazník)}
+% ============================================================
+
+Okrem hodnotenia podobnosti jednotlivých písmen v pracovnom liste bol realizovaný aj
+samostatný dotazník, v ktorom respondenti priamo označili, ktoré hlaholské písmená
+podľa ich názoru vznikli z gréckeho písma.
+Dotazník vypĺňalo celkovo 51 respondentov.
+
+Ako \textbf{kľúč správnych odpovedí} slúži zoznam 13 písmen:
+\textbf{[a], [v], [g], [d], [n], [o], [p], [r], [t], [f]\,(2), [c], [č]} a \textbf{pavúkové ch}.
+Obrázok~\ref{fig:pismena_frekvencia} zobrazuje, aký podiel respondentov vybral každé
+z písmen, zoradené od najčastejšie po najmenej často označené.
+Zelené stĺpce označujú písmená, ktoré sú podľa kľúča skutočne gréckeho pôvodu;
+červené stĺpce označujú písmená, ktoré respondenti vybrali, no v kľúči sa nenachádzajú.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/06_pismena_frekvencia.pdf}
+    \caption{Podiel respondentov, ktorí dané hlaholské písmeno označili za gréckeho pôvodu
+             ($n = 51$). Zelená = v kľúči správnych odpovedí, červená = mimo kľúča.
+             Prerušovaná čiara označuje hranicu 50\,\%.
+             Na osi $y$ sú zobrazené skutočné hlaholské grafémy.}
+    \label{fig:pismena_frekvencia}
+\end{figure}
+
+\textbf{TODO Veronika:} Po spustení skriptov doplň konkrétne výsledky:
+koľko zo 13 správnych písmen identifikovala nadpolovičná väčšina respondentov
+(pravdivé pozitívy), ktoré správne písmená respondenti systematicky prehliadli
+(falošné negatívy) a ktoré nesprávne písmená naopak označili príliš často
+(falošné pozitívy).
+Zhodnoť, či výsledky zodpovedajú lingvistickému konsenzu o gréckom pôvode
+jednotlivých hlaholských písmen a čo to hovorí o intuitívnom vnímaní podobnosti
+písmen respondentmi.
+
+% ============================================================
+\newpage
+\section{Analýza pomocou modelu IRT (2PL)}
+% ============================================================
+
+\subsection{Čo je IRT?}
+
+\textbf{Teória odozvy na položku} (z angl.\ \emph{Item Response Theory}, skr.\ IRT) je
+psychometrická metóda, ktorá modeluje vzťah medzi \emph{latentnou schopnosťou} respondenta
+a pravdepodobnosťou jeho správnej odpovede na jednotlivé otázky (položky) testu.
+Na rozdiel od jednoduchého súčtu bodov IRT umožňuje odhadnúť, \emph{nakoľko ťažká} je každá
+položka a \emph{ako dobre} každá položka rozlišuje medzi respondentmi s rôznou úrovňou schopnosti
+\cite{martinkova2023}.
+
+Existuje niekoľko variantov IRT modelov líšiacich sa počtom parametrov.
+V tejto analýze bol použitý \textbf{dvojparametrický logistický model}
+(z angl.\ \emph{Two-Parameter Logistic}, skr.\ \textbf{2PL}), ktorý každej položke
+priraďuje dva parametre:
+\begin{itemize}
+    \item \textbf{Obtiažnosť} $b$ — určuje, aká úroveň schopnosti zodpovedá
+          50\,\% pravdepodobnosti správnej odpovede.
+          Záporné hodnoty znamenajú ľahkú položku (väčšina odpovedá správne),
+          kladné hodnoty zase ťažkú.
+    \item \textbf{Diskriminácia} $a$ — určuje, ako strmá je krivka modelu.
+          Vysoká diskriminácia znamená, že položka ostro odlišuje respondentov
+          s nízkou a vysokou schopnosťou; nízka diskriminácia znamená, že
+          odpovede na túto položku nesúvisia s celkovou schopnosťou respondenta.
+\end{itemize}
+
+Obrázok~\ref{fig:irt_illustration} ilustruje kombinácie týchto dvoch parametrov
+pomocou metafory terčovej streľby.
+Každý bod predstavuje jedného respondenta; farba kóduje jeho schopnosť $\theta$
+(svetlá = nízka, tmavá = vysoká).
+Vzdialenosť bodu od stredu terča zodpovedá pravdepodobnosti nesprávnej odpovede:
+blízko stredu = správna odpoveď, ďaleko = nesprávna.
+
+Štyri kvadranty znázorňujú štyri kombinácie parametrov:
+\begin{itemize}
+    \item \textbf{Ľahká, nízka diskriminácia} (vľavo hore):
+          väčšina respondentov sa nachádza blízko stredu --- položka je ľahká pre všetkých.
+          Schopnosť $\theta$ však veľa nerozhoduje: svetlé aj tmavé body sú premiešané,
+          pretože nízka diskriminácia znamená, že odpoveď nesúvisí so schopnosťou.
+    \item \textbf{Ťažká, nízka diskriminácia} (vpravo hore):
+          väčšina respondentov je ďaleko od stredu --- položka je ťažká pre väčšinu.
+          Opäť sú svetlé aj tmavé body premiešané: ani vysoká schopnosť výrazne nepomáha.
+    \item \textbf{Ľahká, vysoká diskriminácia} (vľavo dole):
+          väčšina respondentov zasiahne stred.
+          Existuje však ostrá hranica schopnosti: respondenti nad ňou zasiahnu takmer isto,
+          respondenti pod ňou nemajú prakticky žiadnu šancu --- preto sú svetlé body
+          (nízke $\theta$) vytlačené až na samý okraj a tmavé (vysoké $\theta$) sa tesnia pri strede.
+    \item \textbf{Ťažká, vysoká diskriminácia} (vpravo dole):
+          väčšina respondentov je ďaleko od stredu, no len niekoľko tmavých bodov
+          s najvyšším $\theta$ zasiahne stred.
+          Medzi nimi a zvyškom je ostrá medzera --- žiadne prechodné polohy.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{../plots/irt_illustration.pdf}
+    \caption{Ilustrácia parametrov IRT modelu. Každý bod = jeden respondent,
+             farba = schopnosť $\theta$. Vzdialenosť od stredu terča = pravdepodobnosť
+             nesprávnej odpovede.}
+    \label{fig:irt_illustration}
+\end{figure}
+
+V kontexte tejto štúdie \emph{schopnosť} $\theta$ nie je tradičná vedomostná zdatnosť,
+ale \textbf{miera súladu respondenta s expertom-lingvistom}:
+respondent s vysokým $\theta$ intuítivne hodnotí vizuálnu podobnosť hlaholských písmen
+s gréckymi rovnako ako expert, zatiaľ čo respondent s nízkym $\theta$ sa od experta
+systematicky odlišuje.
+
+\subsection{Model}
+
+Na meranie latentnej schopnosti respondentov bol použitý dvojparametrický logistický model
+IRT (2PL).
+Pre respondenta $i$ a položku $j$ model predpokladá:
+\[
+    P(X_{ij} = 1 \mid \theta_i) = \frac{1}{1 + \exp\!\bigl(-a_j(\theta_i - b_j)\bigr)},
+\]
+kde $\theta_i$ je \textbf{miera súladu s expertom} respondenta $i$,
+$b_j$ je \textbf{obtiažnosť zhody} položky $j$ (ako ťažko sa respondenti zhodujú s expertom na tomto písmene)
+a $a_j$ je \textbf{diskriminácia} položky $j$.
+Škála je identifikovaná fixáciou $\theta \sim \mathcal{N}(0,1)$.
+
+Každé z 38 písmen dotazníka tvorí jednu položku.
+Kľúč správnych odpovedí pochádza od experta-lingvistu; odchýlky od kľúča teda nie sú chyby,
+ale odraz subjektívneho vnímania vizuálnej podobnosti.
+\textbf{Odpoveď zhodná s kľúčom} je definovaná nasledovne:
+\begin{itemize}
+    \item písmeno \emph{v kľúči} (gréckeho pôvodu) — zhoda = respondent ho \emph{vybral},
+    \item písmeno \emph{mimo kľúča} — zhoda = respondent ho \emph{nevybral}.
+\end{itemize}
+Parametre boli odhadnuté Bayesovskou metódou MCMC (NUTS sampler, 4 reťazce
+$\times$ 1\,000 vzoriek po 1\,000 krokoch ladenia) pomocou knižnice \texttt{PyMC}.
+Použité a priori rozdelenia: $\theta_i \sim \mathcal{N}(0,1)$,
+$b_j \sim \mathcal{N}(0,3)$, $a_j \sim \text{LogNormal}(0,1)$.
+Konvergencia bola uspokojivá ($\hat{R} \leq 1{,}004$ pre všetky parametre).
+Z dôvodu malého počtu respondentov ($n = 51$) sú intervalové odhady široké;
+výsledky treba interpretovať s opatrnosťou.
+
+\subsubsection*{Poznámka k respondentovi 43}
+
+Jeden respondent (id\,=\,43) označil všetkých 38 písmen, čo zodpovedá
+presnosti len 34{,}2\,\% (správne bolo práve 13 kľúčových písmen,
+ktoré sú celou podmnožinou plného výberu).
+Tento vzorec odpovede je kompatibilný s nepozorným alebo náhodným vypĺňaním.
+Respondenta sme zo vzorky \emph{nevylúčili}, aby sme predišli akémukoľvek dojmu
+cielené úpravy dát v prospech výsledkov; Bayesovský 2PL model mu pravdepodobne
+priradí nízku hodnotu $\theta$.
+
+\subsection{Parametre položiek}
+
+Tabuľka~\ref{tab:irt_items} uvádza posteriórne mediány s 95\,\% HDI pre všetkých 38 položiek, zoradené podľa obtiažnosti $b$.
+Stĺpce: \textbf{Grafém} — skutočná hlaholská grafika; \textbf{Kľúč} — $\checkmark$ ak je písmeno podľa experta gréckeho pôvodu, $\times$ inak; \textbf{$p_{\text{spr.}}$} — podiel respondentov, ktorých odpoveď sa zhodovala s kľúčom; \textbf{$b$} (obtiažnosť zhody) — záporné hodnoty znamenajú, že väčšina sa s expertom zhodla, kladné že väčšina nie; \textbf{$a$} (diskriminácia) — vyššia hodnota znamená, že položka výraznejšie rozlišuje respondentov s vysokou a nízkou mierou súladu.
+Vodorovná čiara oddeľuje $b < 0$ od $b > 0$.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{clcrll}
+\toprule
+\textbf{Grafém} & \textbf{Písmeno} & \textbf{Kľúč} & \textbf{$p_{\text{spr.}}$} & \textbf{Obtiažnosť $b$} & \textbf{Diskriminácia $a$} \\
+                &                  &               &                             & \small med.\,[95\,\% HDI] & \small med.\,[95\,\% HDI] \\
+\midrule
+\includegraphics[height=0.8em]{../plots/letters_tex/03.png} & {[v]}                  & $\checkmark$ & $0{,}90$ & $-4{,}16\ [-7{,}30;\ -1{,}78]$ & $0{,}50\ [0{,}22;\ 0{,}94]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/19.png} & {[r]}                  & $\checkmark$ & $0{,}84$ & $-3{,}37\ [-6{,}63;\ -1{,}30]$ & $0{,}48\ [0{,}17;\ 0{,}97]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/16.png} & {[n]}                  & $\checkmark$ & $0{,}69$ & $-2{,}99\ [-6{,}33;\ -0{,}41]$ & $0{,}19\ [0{,}04;\ 0{,}40]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/35.png} & {[jo]}                 & $\times$ & $0{,}96$ & $-2{,}64\ [-5{,}07;\ -1{,}15]$ & $1{,}55\ [0{,}39;\ 3{,}57]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/26.png} & {[f]\,(2)}             & $\checkmark$ & $0{,}86$ & $-2{,}45\ [-5{,}19;\ -0{,}86]$ & $0{,}80\ [0{,}23;\ 1{,}69]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/25.png} & {[ó]}                  & $\times$ & $0{,}84$ & $-2{,}33\ [-5{,}08;\ -0{,}77]$ & $0{,}77\ [0{,}22;\ 1{,}60]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/34.png} & {[ä]}                  & $\times$ & $0{,}96$ & $-2{,}33\ [-4{,}58;\ -1{,}09]$ & $2{,}04\ [0{,}48;\ 5{,}42]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/15.png} & {[m]}                  & $\times$ & $0{,}84$ & $-2{,}29\ [-4{,}80;\ -0{,}82]$ & $0{,}77\ [0{,}24;\ 1{,}66]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/09.png} & {[z]}                  & $\times$ & $0{,}86$ & $-2{,}24\ [-4{,}88;\ -0{,}90]$ & $0{,}90\ [0{,}28;\ 1{,}88]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/04.png} & {[g]}                  & $\checkmark$ & $0{,}65$ & $-2{,}13\ [-5{,}60;\ 0{,}40]$ & $0{,}21\ [0{,}04;\ 0{,}47]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/37.png} & {[o]\,(2)}             & $\times$ & $0{,}92$ & $-2{,}06\ [-4{,}05;\ -0{,}92]$ & $1{,}55\ [0{,}44;\ 3{,}53]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/23.png} & {[$\theta$]}           & $\times$ & $0{,}86$ & $-1{,}82\ [-3{,}93;\ -0{,}71]$ & $1{,}20\ [0{,}34;\ 2{,}47]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/10.png} & {[y]}                  & $\times$ & $0{,}82$ & $-1{,}58\ [-3{,}47;\ -0{,}58]$ & $1{,}14\ [0{,}32;\ 2{,}32]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/14.png} & {[l]}                  & $\times$ & $0{,}69$ & $-1{,}56\ [-4{,}13;\ -0{,}12]$ & $0{,}48\ [0{,}10;\ 1{,}01]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/11.png} & {[i]}                  & $\times$ & $0{,}80$ & $-1{,}51\ [-3{,}51;\ -0{,}48]$ & $1{,}08\ [0{,}29;\ 2{,}27]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/36.png} & {[ju]}                 & $\times$ & $0{,}88$ & $-1{,}48\ [-2{,}84;\ -0{,}74]$ & $2{,}08\ [0{,}55;\ 4{,}82]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/30.png} & zadný jer              & $\times$ & $0{,}88$ & $-1{,}47\ [-2{,}92;\ -0{,}69]$ & $2{,}05\ [0{,}45;\ 4{,}77]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/24.png} & {[ch]}                 & $\times$ & $0{,}76$ & $-1{,}35\ [-3{,}24;\ -0{,}43]$ & $0{,}97\ [0{,}22;\ 2{,}00]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/32.png} & predný jer             & $\times$ & $0{,}88$ & $-1{,}28\ [-2{,}23;\ -0{,}64]$ & $2{,}98\ [0{,}59;\ 8{,}27]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/38.png} & {[je]}                 & $\times$ & $0{,}82$ & $-1{,}25\ [-2{,}46;\ -0{,}49]$ & $1{,}69\ [0{,}43;\ 3{,}40]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/12.png} & ďerv                   & $\times$ & $0{,}86$ & $-1{,}17\ [-1{,}97;\ -0{,}60]$ & $3{,}12\ [0{,}66;\ 7{,}82]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/17.png} & {[o]}                  & $\checkmark$ & $0{,}57$ & $-1{,}13\ [-4{,}82;\ 2{,}03]$ & $0{,}16\ [0{,}03;\ 0{,}38]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/20.png} & {[s]}                  & $\times$ & $0{,}69$ & $-1{,}08\ [-3{,}08;\ 0{,}01]$ & $0{,}75\ [0{,}13;\ 1{,}53]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/08.png} & {[dz]}                 & $\times$ & $0{,}82$ & $-1{,}05\ [-1{,}82;\ -0{,}49]$ & $2{,}56\ [0{,}58;\ 5{,}58]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/07.png} & {[ž]}                  & $\times$ & $0{,}82$ & $-1{,}01\ [-1{,}67;\ -0{,}48]$ & $2{,}88\ [0{,}74;\ 6{,}05]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/22.png} & {[u]}                  & $\times$ & $0{,}76$ & $-0{,}86\ [-1{,}64;\ -0{,}30]$ & $2{,}04\ [0{,}67;\ 4{,}02]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/29.png} & {[š]}                  & $\times$ & $0{,}76$ & $-0{,}74\ [-1{,}21;\ -0{,}30]$ & $3{,}48\ [1{,}12;\ 8{,}01]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/31.png} & {[y]\,(2)}             & $\times$ & $0{,}55$ & $-0{,}13\ [-0{,}82;\ 0{,}48]$ & $1{,}37\ [0{,}27;\ 2{,}59]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/02.png} & {[b]}                  & $\times$ & $0{,}53$ & $-0{,}01\ [-0{,}42;\ 0{,}39]$ & $2{,}86\ [0{,}70;\ 6{,}33]$ \\
+\midrule
+\includegraphics[height=0.8em]{../plots/letters_tex/06.png} & {[e]}                  & $\times$ & $0{,}45$ & $\phantom{-}0{,}76\ [-2{,}26;\ 4{,}35]$ & $0{,}18\ [0{,}02;\ 0{,}44]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/13.png} & {[k]}                  & $\times$ & $0{,}31$ & $\phantom{-}2{,}25\ [0{,}18;\ 5{,}23]$ & $0{,}31\ [0{,}07;\ 0{,}70]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/21.png} & {[t]}                  & $\checkmark$ & $0{,}35$ & $\phantom{-}2{,}67\ [-0{,}63;\ 6{,}36]$ & $0{,}14\ [0{,}03;\ 0{,}30]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/01.png} & {[a]}                  & $\checkmark$ & $0{,}33$ & $\phantom{-}2{,}93\ [-0{,}12;\ 6{,}89]$ & $0{,}16\ [0{,}04;\ 0{,}35]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/05.png} & {[d]}                  & $\checkmark$ & $0{,}33$ & $\phantom{-}3{,}01\ [-0{,}07;\ 7{,}01]$ & $0{,}15\ [0{,}04;\ 0{,}32]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/18.png} & {[p]}                  & $\checkmark$ & $0{,}29$ & $\phantom{-}3{,}35\ [0{,}35;\ 6{,}46]$ & $0{,}20\ [0{,}07;\ 0{,}42]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/33.png} & pavúkové ch            & $\checkmark$ & $0{,}25$ & $\phantom{-}3{,}47\ [0{,}99;\ 6{,}78]$ & $0{,}26\ [0{,}09;\ 0{,}55]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/28.png} & {[č]}                  & $\checkmark$ & $0{,}08$ & $\phantom{-}5{,}33\ [2{,}41;\ 8{,}59]$ & $0{,}42\ [0{,}20;\ 0{,}74]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex/27.png} & {[c]}                  & $\checkmark$ & $0{,}08$ & $\phantom{-}5{,}36\ [2{,}54;\ 8{,}82]$ & $0{,}42\ [0{,}18;\ 0{,}72]$ \\
+\bottomrule
+\end{tabular}
+\caption{Parametre položiek Bayesovského 2PL modelu (posteriórne mediány, 95\,\% HDI).}
+\label{tab:irt_items}
+\end{table}
+
+Kľúčové písmená sa výrazne líšia tým, do akej miery sa na nich respondenti zhodujú s expertom:
+[v], [r] a [f]\,(2) majú nízku obtiažnosť ($b \approx -4$ až $-3$) — väčšina respondentov
+ich intuitívne hodnotí rovnako ako expert.
+Naproti tomu [c], [č] a pavúkové\,ch ($b \approx 5{,}5$) respondenti väčšinovo
+\emph{nevybrali}, hoci podľa experta gréckeho pôvodu sú — ich vizuálna podobnosť
+s gréckou abecedou teda nie je pre respondentov intuitívne zrejmá.
+Písmená mimo kľúča s obtiažnosťou blízkou nule — [b], [y]\,(2), [e] —
+respondenti často vybrali napriek tomu, že podľa experta gréckeho pôvodu nie sú;
+táto nezhoda odráža subjektívne vnímanie vizuálnej podobnosti.
+
+\subsection{ICC krivky}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{../plots/07_irt_icc.pdf}
+    \caption{ICC krivky vybraných položiek (posteriórne mediány, Bayesovský 2PL).
+             Zelené plné čiary = písmená v kľúči experta, červené čiarkované = mimo kľúča.
+             Os $x$: miera súladu respondenta s expertom ($\theta$).
+             Pri každej krivke je zobrazená skutočná hlaholská graféma.}
+    \label{fig:irt_icc}
+\end{figure}
+
+Graf ukazuje, ako sa líši zhoda s expertom pri rôznych písmenách.
+[v] je položka s nízkou obtiažnosťou — respondenti ho intuitívne hodnotia rovnako ako expert,
+čo môže naznačovať skutočnú vizuálnu podobnosť s gréckym písmom.
+[c] má vysokú obtiažnosť: väčšina respondentov ho nevybrala, teda sa s expertom nezhodla —
+buď ho nepovažujú za vizuálne podobné, alebo jednoducho jeho grécky pôvod nie je intuitívny.
+[b] a [y]\,(2) sú mimo kľúča so strmými krivkami (vysoká diskriminácia): respondenti s nízkou
+mierou súladu s expertom ich typicky vybrali, kým respondenti s vysokou mierou súladu nie.
+
+\textbf{TODO Veronika:} zhodnoť výsledky IRT z lingvistického hľadiska.
+Zodpovedá poradie obtiažnosti kľúčových písmen ich vizuálnej podobnosti s gréckou abecedou?
+
+% ============================================================
+\newpage
+\section{Dotazník pre učiteľov}
+% ============================================================
+
+Paralelne so žiackym workshopom bol realizovaný aj online dotazník určený učiteľom
+slovenského jazyka a dejepisu.
+Respondenti priamo označili, ktoré hlaholské písmená podľa ich názoru vznikli z gréckeho písma.
+Na rozdiel od žiackeho pracovného listu dotazník obsahoval 40 písmen
+(navyše grécke varianty [f]\,(gr) a [O]\,(gr) — ide o skutočné grécke písmená fí a omega,
+ktoré boli zaradené ako kontrolné položky: respondent, ktorý im rozumie, by ich mal označiť;
+slúžia zároveň ako distraktory odhaľujúce, či respondenti postupujú premyslene)
+a zberal aj demografické údaje respondentov.
+
+\subsection{Popis vzorky}
+
+Dotazník vyplnilo celkovo 175 respondentov.
+Obrázok~\ref{fig:pohlavie} zobrazuje rozloženie podľa pohlavia.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{../plots/08_pohlavie.pdf}
+    \caption{Rozloženie respondentov podľa pohlavia ($n = 175$).}
+    \label{fig:pohlavie}
+\end{figure}
+
+Respondentov tvorili prevažne ženy (139, teda 79\,\%), mužov bolo 36 (21\,\%).
+Toto rozloženie odráža dlhodobú feminizáciu učiteľského povolania na Slovensku.
+
+Obrázok~\ref{fig:vek} zobrazuje vekové rozloženie respondentov.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/10_vek.pdf}
+    \caption{Vekové rozloženie respondentov ($n = 175$).}
+    \label{fig:vek}
+\end{figure}
+
+Rozloženie je bimodálne: dominuje skupina 20--25 rokov (88 respondentov, 50\,\%),
+ktorú tvoria prevažne študenti vysokých škôl,
+a skupina 41--60 rokov (45 respondentov, 26\,\%), ktorú tvoria skúsení učitelia v praxi.
+Prechodové skupiny 26--30 a 31--40 rokov sú výrazne menej zastúpené (5\,\% a 7\,\%).
+
+Obrázok~\ref{fig:vzdelanie} zobrazuje najvyššie dosiahnuté vzdelanie respondentov.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{../plots/12_vzdelanie.pdf}
+    \caption{Najvyššie dosiahnuté vzdelanie respondentov ($n = 175$).}
+    \label{fig:vzdelanie}
+\end{figure}
+
+Väčšina respondentov má vysokoškolské vzdelanie (95, teda 54\,\%),
+stredoškolské s maturitou má 77 respondentov (44\,\%)
+a stredoškolské bez maturity traja (2\,\%).
+
+Obrázok~\ref{fig:status} zobrazuje rozloženie respondentov podľa statusu.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/09_status.pdf}
+    \caption{Rozloženie respondentov podľa statusu ($n = 175$).}
+    \label{fig:status}
+\end{figure}
+
+Najväčšiu skupinu tvorili učitelia v praxi (68, teda 39\,\%).
+Spolu s vyštudovanými učiteľmi mimo praxe (4, teda 2\,\%) tvorili učitelia 41\,\% vzorky.
+Zvyšných 59\,\% tvorili študenti vysokých škôl v rôznych ročníkoch
+--- prevažne študenti 1.\ ročníka Bc.\ (42) a 2.--3.\ ročníka Bc.\ (37).
+
+Obrázok~\ref{fig:aprobacia} zobrazuje aprobácie respondentov.
+Keďže jeden respondent môže mať viac aprobácií, súčet počtov prevyšuje $n = 175$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../plots/11_aprobacia.pdf}
+    \caption{Aprobácia respondentov. Zvýraznené (tmavozelené) sú cieľové aprobácie
+             dotazníka --- slovenský jazyk a literatúra (SJL) a dejepis.
+             Jeden respondent môže mať viac aprobácií, preto súčet počtov prevyšuje $n$.}
+    \label{fig:aprobacia}
+\end{figure}
+
+Najčastejšou aprobáciou bol slovenský jazyk a literatúra (77 respondentov, 44\,\%),
+nasledovaný dejepisom (48, 27\,\%) a cudzím jazykom (47, 27\,\%).
+Cieľová skupina dotazníka --- učitelia a študenti SJL či dejepisu --- bola teda
+v vzorke dobre zastúpená.
+
+\textbf{TODO Veronika:} doplň komentár k aprobácii z pedagogického hľadiska.
+
+\subsection{Definícia hlaholiky}
+
+Respondenti mali označiť, z čoho podľa nich hlaholika pochádza (viac odpovedí bolo možných).
+Obrázok~\ref{fig:definicia} zobrazuje rozloženie odpovedí.
+Keďže jeden respondent mohol vybrať viac možností, súčet počtov prevyšuje $n = 175$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/13_definicia.pdf}
+    \caption{Odpovede na otázku o pôvode hlaholiky.
+             Jeden respondent mohol vybrať viac možností, preto súčet počtov prevyšuje $n$.}
+    \label{fig:definicia}
+\end{figure}
+
+Najčastejšou odpoveďou boli malé písmená gréckej abecedy (122 respondentov, 70\,\%),
+nasledované veľkými písmenami gréckej abecedy (28, 16\,\%), cylirikou (22, 13\,\%)
+a kresťanskou symbolikou (19, 11\,\%).
+Možnosť \emph{iné} vybrali štyria respondenti (2\,\%).
+
+\textbf{TODO Veronika:} zhodnoť odpovede z odborného a pedagogického hľadiska.
+
+\subsection{Počet vybraných písmen podľa aprobácie}
+
+Obrázok~\ref{fig:pocet_vybranych_aprob} zobrazuje rozloženie počtu písmen,
+ktoré respondenti vybrali ako hlaholské, rozdelené podľa aprobácie.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../plots/14_pocet_vybranych_aprob.pdf}
+    \caption{Počet vybraných písmen (z 40) podľa aprobácie respondentov.}
+    \label{fig:pocet_vybranych_aprob}
+\end{figure}
+
+Celkový priemer je 9{,}4 písmena, čo je menej ako priemer žiakov (11{,}9 písmena).
+Respondenti s aprobáciou slovenský jazyk a literatúra vybrali v priemere najviac písmen (11{,}9),
+respondenti s aprobáciou dejepis najmenej (6{,}9).
+Skupina s oboma aprobáciami (9{,}3) a skupina s inou aprobáciou (8{,}4)
+sa pohybujú blízko celkového priemeru.
+
+\textbf{TODO Veronika:} zhodnoť tieto rozdiely z pedagogického hľadiska.
+
+\subsection{Ktoré písmená respondenti vybrali?}
+
+Obrázok~\ref{fig:pismena_frekvencia_ucitelia} zobrazuje, aký podiel respondentov
+vybral každé písmeno, zoradené od najčastejšie po najmenej často vybrané.
+Zelenou sú vyznačené písmená, ktoré sú podľa kľúča gréckeho pôvodu (15 písmen),
+červenou ostatné (25 písmen).
+Kľúč pre dotazník učiteľov obsahuje oproti žiackemu kľúču dve písmená navyše ---
+$O$ (gr.) a $f$ (gr.) --- ktoré sú prevzaté priamo z gréckej abecedy a nie sú súčasťou hlaholiky.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/15_pismena_frekvencia_ucitelia.pdf}
+    \caption{Podiel respondentov, ktorí vybrali dané písmeno ako gréckeho pôvodu ($n = 175$).
+             Zelená = správne podľa kľúča, červená = nesprávne podľa kľúča.}
+    \label{fig:pismena_frekvencia_ucitelia}
+\end{figure}
+
+Najčastejšie vybrané boli $O$ (gr.) (117 respondentov, 67\,\%) a $f$ (gr.) (110, 63\,\%),
+teda práve písmená s najzreteľnejšou gréckou formou.
+Naopak, niektoré správne písmená boli vybrané len zriedkavo ---
+napríklad [č] (16, 9\,\%), [t] (27, 15\,\%) či pavúkové ch (30, 17\,\%).
+
+\textbf{TODO Veronika:} zhodnoť výsledky z lingvistického a pedagogického hľadiska.
+
+\subsection{Analýza pomocou modelu IRT (2PL)}
+
+Rovnako ako pre žiakov sme aj pre učiteľov odhadli Bayesovský 2PL IRT model.
+Latentná premenná $\theta$ reprezentuje mieru súladu respondenta s expertným kľúčom.
+Tabuľka~\ref{tab:irt_items_ucitelia} uvádza posteriórne mediány s 95\,\% HDI pre všetkých 40 položiek,
+zoradené podľa obtiažnosti $b$.
+
+\subsubsection*{Poznámka k respondentom s nulovým výberom}
+
+Sedem respondentov (id\,=\,29, 35, 46, 47, 61, 87, 150) neoznačilo žiadne písmeno.
+Ich zdanlivá presnosť 62{,}5\,\% je dôsledkom toho, že všetkých 25 nekľúčových písmen
+dostávajú automaticky ako správne (nevybrali ich), no všetkých 15 kľúčových majú nesprávne.
+Traja z nich zanechali komentár objasňujúci ich odpoveď:
+respondent 47 uviedol \enquote{nie je to môj obor},
+respondent 35 poznamenal, že otázka je skôr určená odborníkom alebo používateľom umelej inteligencie
+--- jeho odpoveď pravdepodobne nereflektuje skutočný pokus o riešenie úlohy,
+respondent 150 napísal \enquote{Žiadne, hlaholské sú originál} --- teda zastáva názor,
+že hlaholika nie je odvodená z gréčtiny.
+Žiadny z týchto respondentov nebol zo vzorky vylúčený.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Grafém} & \textbf{Písmeno} & \textbf{Kľúč} & \textbf{$p_{\text{spr.}}$} & \textbf{Obtiažnosť $b$} & \textbf{Diskriminácia $a$} \\
+\midrule
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/33.png} & {[O (gr)]}             & $\checkmark$ & $0{,}67$ & $-3{,}00\ [-5{,}86;\ -1{,}00]$ & $0{,}22\ [0{,}08;\ 0{,}44]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/36.png} & {[ä]}                  & $\times$ & $0{,}89$ & $-2{,}96\ [-5{,}25;\ -1{,}48]$ & $0{,}75\ [0{,}34;\ 1{,}30]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/30.png} & {[š]}                  & $\times$ & $0{,}77$ & $-2{,}91\ [-5{,}55;\ -1{,}37]$ & $0{,}42\ [0{,}18;\ 0{,}78]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/18.png} & {[f (gr)]}             & $\checkmark$ & $0{,}63$ & $-2{,}47\ [-5{,}45;\ -0{,}65]$ & $0{,}19\ [0{,}06;\ 0{,}40]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/13.png} & {[k]}                  & $\times$ & $0{,}86$ & $-2{,}14\ [-3{,}55;\ -1{,}18]$ & $0{,}99\ [0{,}45;\ 1{,}60]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/12.png} & ďerv                   & $\times$ & $0{,}83$ & $-2{,}00\ [-3{,}52;\ -1{,}11]$ & $0{,}92\ [0{,}38;\ 1{,}51]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/26.png} & {[ó]}                  & $\times$ & $0{,}89$ & $-1{,}94\ [-3{,}05;\ -1{,}23]$ & $1{,}32\ [0{,}63;\ 2{,}08]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/34.png} & predný jer             & $\times$ & $0{,}92$ & $-1{,}93\ [-2{,}88;\ -1{,}32]$ & $1{,}76\ [0{,}87;\ 2{,}81]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/24.png} & {[$\theta$]}           & $\times$ & $0{,}91$ & $-1{,}92\ [-2{,}93;\ -1{,}31]$ & $1{,}68\ [0{,}82;\ 2{,}68]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/37.png} & {[jo]}                 & $\times$ & $0{,}88$ & $-1{,}78\ [-2{,}73;\ -1{,}15]$ & $1{,}45\ [0{,}74;\ 2{,}32]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/02.png} & {[b]}                  & $\times$ & $0{,}73$ & $-1{,}76\ [-3{,}56;\ -0{,}87]$ & $0{,}61\ [0{,}23;\ 1{,}07]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/31.png} & zadný jer              & $\times$ & $0{,}90$ & $-1{,}67\ [-2{,}41;\ -1{,}17]$ & $1{,}87\ [0{,}91;\ 2{,}87]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/38.png} & {[ju]}                 & $\times$ & $0{,}90$ & $-1{,}66\ [-2{,}31;\ -1{,}16]$ & $2{,}00\ [1{,}04;\ 3{,}14]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/09.png} & {[z]}                  & $\times$ & $0{,}89$ & $-1{,}63\ [-2{,}39;\ -1{,}15]$ & $1{,}87\ [0{,}97;\ 2{,}87]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/39.png} & {[o]\,(2)}             & $\times$ & $0{,}90$ & $-1{,}52\ [-2{,}03;\ -1{,}11]$ & $2{,}45\ [1{,}30;\ 3{,}87]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/40.png} & {[je]}                 & $\times$ & $0{,}82$ & $-1{,}45\ [-2{,}26;\ -0{,}94]$ & $1{,}36\ [0{,}70;\ 2{,}08]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/25.png} & {[ch]}                 & $\times$ & $0{,}85$ & $-1{,}38\ [-1{,}93;\ -0{,}94]$ & $1{,}84\ [1{,}04;\ 2{,}82]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/32.png} & {[y]\,(2)}             & $\times$ & $0{,}81$ & $-1{,}37\ [-2{,}09;\ -0{,}89]$ & $1{,}37\ [0{,}72;\ 2{,}09]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/07.png} & {[ž]}                  & $\times$ & $0{,}83$ & $-1{,}31\ [-1{,}86;\ -0{,}87]$ & $1{,}77\ [0{,}98;\ 2{,}73]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/08.png} & {[dz]}                 & $\times$ & $0{,}83$ & $-1{,}14\ [-1{,}56;\ -0{,}80]$ & $2{,}21\ [1{,}21;\ 3{,}27]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/23.png} & {[u]}                  & $\times$ & $0{,}81$ & $-1{,}13\ [-1{,}58;\ -0{,}77]$ & $1{,}94\ [1{,}12;\ 2{,}87]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/21.png} & {[s]}                  & $\times$ & $0{,}79$ & $-1{,}10\ [-1{,}55;\ -0{,}69]$ & $1{,}68\ [0{,}97;\ 2{,}52]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/10.png} & {[y]}                  & $\times$ & $0{,}73$ & $-0{,}92\ [-1{,}40;\ -0{,}56]$ & $1{,}44\ [0{,}82;\ 2{,}17]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/14.png} & {[l]}                  & $\times$ & $0{,}77$ & $-0{,}91\ [-1{,}25;\ -0{,}60]$ & $2{,}13\ [1{,}28;\ 3{,}16]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/15.png} & {[m]}                  & $\times$ & $0{,}77$ & $-0{,}89\ [-1{,}22;\ -0{,}58]$ & $2{,}25\ [1{,}37;\ 3{,}40]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/11.png} & {[i]}                  & $\times$ & $0{,}69$ & $-0{,}79\ [-1{,}28;\ -0{,}41]$ & $1{,}27\ [0{,}65;\ 1{,}88]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/06.png} & {[e]}                  & $\times$ & $0{,}55$ & $-0{,}64\ [-2{,}43;\ 0{,}66]$ & $0{,}30\ [0{,}05;\ 0{,}61]$ \\
+\midrule
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/03.png} & {[v]}                  & $\checkmark$ & $0{,}47$ & $\phantom{-}1{,}07\ [-2{,}86;\ 4{,}78]$ & $0{,}07\ [0{,}01;\ 0{,}15]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/05.png} & {[d]}                  & $\checkmark$ & $0{,}41$ & $\phantom{-}2{,}73\ [-0{,}47;\ 6{,}09]$ & $0{,}09\ [0{,}03;\ 0{,}19]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/20.png} & {[r]}                  & $\checkmark$ & $0{,}35$ & $\phantom{-}3{,}12\ [0{,}91;\ 5{,}92]$ & $0{,}18\ [0{,}06;\ 0{,}34]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/04.png} & {[g]}                  & $\checkmark$ & $0{,}35$ & $\phantom{-}4{,}18\ [1{,}41;\ 7{,}48]$ & $0{,}11\ [0{,}04;\ 0{,}21]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/27.png} & {[f]\,(2)}             & $\checkmark$ & $0{,}30$ & $\phantom{-}4{,}32\ [2{,}07;\ 7{,}59]$ & $0{,}18\ [0{,}08;\ 0{,}32]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/01.png} & {[a]}                  & $\checkmark$ & $0{,}32$ & $\phantom{-}4{,}44\ [1{,}95;\ 7{,}81]$ & $0{,}14\ [0{,}06;\ 0{,}25]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/19.png} & {[p]}                  & $\checkmark$ & $0{,}29$ & $\phantom{-}4{,}71\ [2{,}13;\ 7{,}80]$ & $0{,}17\ [0{,}09;\ 0{,}31]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/16.png} & {[n]}                  & $\checkmark$ & $0{,}26$ & $\phantom{-}5{,}48\ [2{,}73;\ 8{,}74]$ & $0{,}17\ [0{,}09;\ 0{,}29]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/28.png} & {[c]}                  & $\checkmark$ & $0{,}22$ & $\phantom{-}5{,}53\ [2{,}79;\ 8{,}87]$ & $0{,}21\ [0{,}12;\ 0{,}35]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/17.png} & {[o]}                  & $\checkmark$ & $0{,}25$ & $\phantom{-}5{,}96\ [3{,}32;\ 9{,}58]$ & $0{,}17\ [0{,}09;\ 0{,}27]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/35.png} & pavúkové ch            & $\checkmark$ & $0{,}17$ & $\phantom{-}6{,}19\ [3{,}38;\ 9{,}42]$ & $0{,}24\ [0{,}13;\ 0{,}38]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/29.png} & {[č]}                  & $\checkmark$ & $0{,}09$ & $\phantom{-}6{,}93\ [4{,}10;\ 10{,}29]$ & $0{,}31\ [0{,}19;\ 0{,}49]$ \\
+\includegraphics[height=0.8em]{../plots/letters_tex_ucitelia/22.png} & {[t]}                  & $\checkmark$ & $0{,}15$ & $\phantom{-}6{,}98\ [4{,}24;\ 10{,}20]$ & $0{,}22\ [0{,}13;\ 0{,}34]$ \\
+\bottomrule
+\end{tabular}
+\caption{Parametre IRT modelu pre dotazník učiteľov, zoradené podľa obtiažnosti $b$.
+         Stĺpce: \textbf{Grafém} — skutočná hlaholská grafika;
+         \textbf{Kľúč} — $\checkmark$ ak je písmeno podľa experta gréckeho pôvodu, $\times$ inak;
+         \textbf{$p_{\text{spr.}}$} — podiel správnych odpovedí;
+         \textbf{$b$} (obtiažnosť) — záporné hodnoty znamenajú, že väčšina sa s expertom zhodla;
+         \textbf{$a$} (diskriminácia) — vyššia hodnota znamená, že položka výraznejšie rozlišuje respondentov.}
+\label{tab:irt_items_ucitelia}
+\end{table}
+
+Písmená $O$ (gr.) a $f$ (gr.) majú najnižšiu obtiažnosť ($b \approx -3$),
+no zároveň nízku diskrimináciu ($a \approx 0{,}2$) --- vyberajú ich takmer všetci bez ohľadu na $\theta$.
+Zvyšných 13 kľúčových hlaholských písmen má obtiažnosť $b > 1$ (väčšina $b > 4$)
+a nízku diskrimináciu ($a \approx 0{,}07$--$0{,}31$).
+Ide o skutočný vzorec v dátach, nie o chybu modelu: respondenti tieto písmená
+jednoducho nevyberajú (výberová frekvencia 9\,\%--47\,\%),
+pretože vizuálne nepripomínajú grécke písmená.
+
+Z dôvodu nízkej diskriminácie kľúčových hlaholských písmen ($a \approx 0{,}07$--$0{,}31$)
+sú ICC krivky týchto položiek takmer ploché: zmena $\theta$ vedie len k minimálnej zmene
+pravdepodobnosti správnej odpovede.
+Poradie učiteľov podľa odhadnutého $\theta$ je preto formované prevažne nekľúčovými položkami,
+ktoré majú výrazne vyššiu diskrimináciu ($a = 1{,}0$--$2{,}2$).
+
+Obrázok~\ref{fig:irt_icc_ucitelia} zobrazuje ICC krivky vybraných položiek.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{../plots/16_irt_icc_ucitelia.pdf}
+    \caption{ICC krivky vybraných položiek — dotazník učiteľov (Bayesovský 2PL).}
+    \label{fig:irt_icc_ucitelia}
+\end{figure}
+
+\textbf{TODO Veronika:} zhodnoť výsledky IRT z lingvistického a pedagogického hľadiska.
+
+% ---------------------------------------------------------------------------
+\subsection{Porovnanie žiakov a učiteľov — viacskupinový IRT model}
+% ---------------------------------------------------------------------------
+
+Na priame porovnanie latentných schopností oboch skupín sme použili viacskupinový (multigroup) 2PL IRT model.
+Model zdieľa parametre položiek $b$ a $a$ medzi skupinami (predpoklad mernej invariancie)
+a odhaduje distribúcie $\theta$ osobitne:
+\begin{itemize}
+    \item \textbf{Žiaci} ($n = 51$): referenčná skupina, $\theta \sim \mathcal{N}(0, 1)$.
+    \item \textbf{Učitelia} ($n = 175$): $\theta \sim \mathcal{N}(\mu_T, \sigma_T)$,
+          kde $\mu_T$ a $\sigma_T$ sa odhadujú z dát.
+\end{itemize}
+Model zahŕňa 38 spoločných položiek (CANONICAL\_LETTERS) a rovnaký 13-prvkový kľúč pre obe skupiny.
+Grécke písmená $O$ (gr.) a $f$ (gr.) boli z analýzy vylúčené, keďže sú špecifické pre učiteľský dotazník.
+
+Predpoklad mernej invariancie sme prijali z vecných dôvodov:
+obidve skupiny odpovedali na rovnaké položky podľa rovnakého konceptuálneho kritéria
+(zhoda s expertom o gréckom pôvode písmena).
+Porovnanie jedoskupinových modelov (tab.~\ref{tab:app_irt_params}) však ukazuje,
+že pri niekoľkých položkách sú rozdiely v odhadoch obtiažnosti $b$ medzi skupinami výrazné:
+{[n]} ($\Delta b \approx 8{,}5$), {[o]} ($\Delta b \approx 7{,}1$), {[r]} ($\Delta b \approx 6{,}5$),
+{[v]} ($\Delta b \approx 5{,}2$) a {[k]} ($\Delta b \approx 4{,}4$).
+Viacskupinový model pri týchto položkách vynucuje kompromisný spoločný odhad,
+čo môže skresliť odhady $\theta$ oboch skupín.
+Formálna analýza DIF (napr.\ Waldov test po jednotlivých položkách) je možným predmetom ďalšieho výskumu.
+
+\textbf{Výsledky.}
+Posteriórny medián $\mu_T = -0{,}03$ (95\,\% HDI: $[-0{,}35;\; 0{,}25]$) naznačuje,
+že priemerná schopnosť učiteľov sa nelíši od priemernej schopnosti žiakov.
+Posteriórny medián $\sigma_T = 0{,}67$ (95\,\% HDI: $[0{,}50;\; 0{,}84]$) ukazuje,
+že učitelia sú v rámci skupiny homogénnejší ($\sigma_T < 1$) než žiaci.
+Keďže $\sigma_T$ je na rovnakej škále ako rozptyl žiakov (fixovaný na $\sigma_S = 1$),
+hodnota $\sigma_T = 0{,}67$ znamená, že rozptyl odpovedí učiteľov je o tretinu menší.
+Inými slovami, učitelia odpovedali navzájom podobnejšie — ich identifikácia písmen gréckeho pôvodu
+bola konzistentnejšia naprieč respondentmi v porovnaní so žiakmi.
+
+Obrázok~\ref{fig:theta_dist} zobrazuje posteriórne mediány $\theta$ pre obe skupiny.
+Obrázok~\ref{fig:mu_sigma_post} zobrazuje posteriórne rozdelenia $\mu_T$ a $\sigma_T$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/17_theta_distribution.pdf}
+    \caption{Rozdelenie latentných schopností $\theta$ (posteriórne mediány) pre žiakov a učiteľov.
+             Prerušované zvislé čiary označujú skupinové priemery.}
+    \label{fig:theta_dist}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../plots/18_mu_sigma_posterior.pdf}
+    \caption{Posteriórne rozdelenia parametrov viacskupinového modelu:
+             $\mu_T$ (posun priemeru schopností učiteľov voči žiakom)
+             a $\sigma_T$ (smerodajná odchýlka schopností učiteľov).
+             Tieňovaná oblasť = 95\,\% HDI; prerušovaná čiara = medián.}
+    \label{fig:mu_sigma_post}
+\end{figure}
+
+Obrázok~\ref{fig:b_scatter} porovnáva obtiažnosti $b$ položiek odhadnuté samostatnými modelmi
+pre žiakov a učiteľov.
+Body blízko diagonály indikujú konzistentnú obtiažnosť naprieč skupinami.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\textwidth]{../plots/19_b_scatter.pdf}
+    \caption{Porovnanie posteriórnych mediánov obtiažnosti $b$ položiek:
+             žiaci (os $x$) vs.\ učitelia (os $y$).
+             Tmavozelené body = položky v kľúči; sivé body = položky mimo kľúča.
+             Prerušovaná čiara = ideálna zhoda ($b_S = b_T$).}
+    \label{fig:b_scatter}
+\end{figure}
+
+\textbf{TODO Veronika:} zhodnoť výsledky viacskupinového modelu z lingvistického a pedagogického hľadiska.
+
+\begin{thebibliography}{9}
+% (bibliography stays before appendix to keep standard Slovak thesis order)
+
+\bibitem{martinkova2023}
+Martinková, P. a Hladká, A. (2023).
+\textit{Computational Aspects of Psychometric Methods: With R}.
+Chapman \& Hall/CRC.
+\url{https://doi.org/10.1201/9781003054313}
+
+\end{thebibliography}
+
+% ===========================================================================
+\appendix
+% ===========================================================================
+
+\section{Parametre IRT modelov — porovnanie jedoskupinových a viacskupinového modelu}
+\label{app:irt_params}
+
+Tabuľka~\ref{tab:app_irt_params} zobrazuje posteriórne mediány obtiažnosti $b$
+a diskriminácie $a$ pre všetkých 38 spoločných položiek v troch modeloch:
+jedoskupinový model pre žiakov (jed.-ž.), viacskupinový model (viacsup.)
+a jedoskupinový model pre učiteľov (jed.-u.).
+
+Parametre $b$ sú naprieč modelmi vo veľkej miere konzistentné.
+Nekľúčové položky ($\times$) vykazujú záporné $b$ vo všetkých troch modeloch,
+kľúčové položky ($\checkmark$) kladné $b$ — tento vzorec je stabilný bez ohľadu na to,
+ktorá skupina ani aký model sa použije.
+Najväčšie rozdiely v $b$ medzi jedoskupinovými a viacskupinovým modelom sa vyskytujú
+pri položkách s veľkou neistotou (široké HDI), kde sú odhady citlivé na prior.
+
+Diskriminácia $a$ je konzistentne nízka pre kľúčové položky ($a < 0{,}35$)
+a výrazne vyššia pre nekľúčové položky ($a > 1{,}0$) vo všetkých troch modeloch,
+čo potvrdzuje stabilitu tohto vzorca naprieč modelmi aj skupinami.
+Mierne rozdiely medzi jed.-ž. a jed.-u. pri niektorých nekľúčových položkách
+sú v súlade s prirodzenou variabilitou odhadov pri rôznych veľkostiach vzorky
+(žiaci: $n=51$, učitelia: $n=175$).
+
+\begingroup\footnotesize
+\begin{longtable}{llrrrrrr}
+\caption{Porovnanie posteriórnych mediánov parametrov položiek: jedoskupinové modely (žiaci, učitelia) vs.\ viacskupinový model. Parametre viacskupinového modelu sú odhadnuté zo zdieľaného modelu s predpokladom mernej invariancie.}
+\label{tab:app_irt_params} \\
+\toprule
+ & & \multicolumn{3}{c}{$b$ (obtiažnosť)} & \multicolumn{3}{c}{$a$ (diskriminácia)} \\
+Grafém & Kľúč & jed.-ž. & viacsup. & jed.-u. & jed.-ž. & viacsup. & jed.-u. \\
+\midrule
+\endfirsthead
+\toprule
+ & & \multicolumn{3}{c}{$b$} & \multicolumn{3}{c}{$a$} \\
+Grafém & Kľúč & jed.-ž. & viacsup. & jed.-u. & jed.-ž. & viacsup. & jed.-u. \\
+\midrule
+\endhead
+\midrule \multicolumn{8}{r}{\footnotesize pokračovanie na ďalšej strane} \\
+\endfoot
+\bottomrule
+\endlastfoot
+{[a]} & $\checkmark$ & $+2.93$ & $+4.65$ & $+4.44$ & $0.16$ & $0.14$ & $0.14$ \\
+{[b]} & $\times$ & $-0.01$ & $-0.78$ & $-1.76$ & $2.86$ & $1.23$ & $0.61$ \\
+{[v]} & $\checkmark$ & $-4.16$ & $-2.20$ & $+1.07$ & $0.50$ & $0.09$ & $0.07$ \\
+{[g]} & $\checkmark$ & $-2.13$ & $+2.59$ & $+4.18$ & $0.21$ & $0.09$ & $0.11$ \\
+{[d]} & $\checkmark$ & $+3.01$ & $+3.49$ & $+2.73$ & $0.15$ & $0.09$ & $0.09$ \\
+{[e]} & $\times$ & $+0.76$ & $-0.46$ & $-0.64$ & $0.18$ & $0.23$ & $0.30$ \\
+{[ž]} & $\times$ & $-1.01$ & $-0.96$ & $-1.31$ & $2.88$ & $2.69$ & $1.77$ \\
+{[dz]} & $\times$ & $-1.05$ & $-0.90$ & $-1.14$ & $2.56$ & $2.99$ & $2.21$ \\
+{[z]} & $\times$ & $-2.24$ & $-1.37$ & $-1.63$ & $0.90$ & $2.06$ & $1.87$ \\
+{[y]} & $\times$ & $-1.58$ & $-0.84$ & $-0.92$ & $1.14$ & $1.81$ & $1.44$ \\
+{[i]} & $\times$ & $-1.51$ & $-0.73$ & $-0.79$ & $1.08$ & $1.68$ & $1.27$ \\
+{[ďerv]} & $\times$ & $-1.17$ & $-1.34$ & $-2.00$ & $3.12$ & $1.57$ & $0.92$ \\
+{[k]} & $\times$ & $+2.25$ & $-1.82$ & $-2.14$ & $0.31$ & $0.60$ & $0.99$ \\
+{[l]} & $\times$ & $-1.56$ & $-0.80$ & $-0.91$ & $0.48$ & $1.96$ & $2.13$ \\
+{[m]} & $\times$ & $-2.29$ & $-0.87$ & $-0.89$ & $0.77$ & $2.23$ & $2.25$ \\
+{[n]} & $\checkmark$ & $-2.99$ & $+4.20$ & $+5.48$ & $0.19$ & $0.12$ & $0.17$ \\
+{[o]} & $\checkmark$ & $-1.13$ & $+4.92$ & $+5.96$ & $0.16$ & $0.13$ & $0.17$ \\
+{[p]} & $\checkmark$ & $+3.35$ & $+5.02$ & $+4.71$ & $0.20$ & $0.16$ & $0.17$ \\
+{[r]} & $\checkmark$ & $-3.37$ & $+0.99$ & $+3.12$ & $0.48$ & $0.12$ & $0.18$ \\
+{[s]} & $\times$ & $-1.08$ & $-0.86$ & $-1.10$ & $0.75$ & $1.90$ & $1.68$ \\
+{[t]} & $\checkmark$ & $+2.67$ & $+6.82$ & $+6.98$ & $0.14$ & $0.19$ & $0.22$ \\
+{[u]} & $\times$ & $-0.86$ & $-0.84$ & $-1.13$ & $2.04$ & $2.69$ & $1.94$ \\
+{[$\theta$]} & $\times$ & $-1.82$ & $-1.42$ & $-1.92$ & $1.20$ & $2.25$ & $1.68$ \\
+{[ch]} & $\times$ & $-1.35$ & $-1.10$ & $-1.38$ & $0.97$ & $2.05$ & $1.84$ \\
+{[ó]} & $\times$ & $-2.33$ & $-1.60$ & $-1.94$ & $0.77$ & $1.52$ & $1.32$ \\
+{[f (2)]} & $\checkmark$ & $-2.45$ & $+1.84$ & $+4.32$ & $0.80$ & $0.13$ & $0.18$ \\
+{[c]} & $\checkmark$ & $+5.36$ & $+6.07$ & $+5.53$ & $0.42$ & $0.22$ & $0.21$ \\
+{[č]} & $\checkmark$ & $+5.33$ & $+7.19$ & $+6.93$ & $0.42$ & $0.31$ & $0.31$ \\
+{[š]} & $\times$ & $-0.74$ & $-1.47$ & $-2.91$ & $3.48$ & $0.93$ & $0.42$ \\
+{[zadný jer]} & $\times$ & $-1.47$ & $-1.27$ & $-1.67$ & $2.05$ & $2.60$ & $1.87$ \\
+{[y (2)]} & $\times$ & $-0.13$ & $-0.82$ & $-1.37$ & $1.37$ & $1.88$ & $1.37$ \\
+{[predný jer]} & $\times$ & $-1.28$ & $-1.34$ & $-1.93$ & $2.98$ & $2.71$ & $1.76$ \\
+{[pavúkové ch]} & $\checkmark$ & $+3.47$ & $+6.13$ & $+6.19$ & $0.26$ & $0.22$ & $0.24$ \\
+{[ä]} & $\times$ & $-2.33$ & $-2.35$ & $-2.96$ & $2.04$ & $1.06$ & $0.75$ \\
+{[jo]} & $\times$ & $-2.64$ & $-1.55$ & $-1.78$ & $1.55$ & $1.86$ & $1.45$ \\
+{[ju]} & $\times$ & $-1.48$ & $-1.25$ & $-1.66$ & $2.08$ & $2.77$ & $2.00$ \\
+{[o (2)]} & $\times$ & $-2.06$ & $-1.26$ & $-1.52$ & $1.55$ & $3.01$ & $2.45$ \\
+{[je]} & $\times$ & $-1.25$ & $-1.12$ & $-1.45$ & $1.69$ & $1.88$ & $1.36$ \\
+\end{longtable}
+\endgroup
+
+% ---------------------------------------------------------------------------
+
+\section{Posteriórne odhady schopností \texorpdfstring{$\theta$}{theta} — jedoskupinové modely}
+\label{app:theta_sg}
+
+\subsection{Žiaci}
+\label{app:theta_ziaci}
+
+\begingroup\footnotesize
+\begin{longtable}{rlr}
+\caption{Posteriórne odhady latentnej schopnosti $\theta$ — žiaci (jedoskupinový 2PL IRT model). Stĺpce: číslo respondenta, posteriórny medián $\theta$ s 95\,\% HDI.}
+\label{tab:app_theta_ziaci} \\
+\toprule
+Resp. & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endfirsthead
+\toprule
+Resp. & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endhead
+\midrule \multicolumn{3}{r}{\footnotesize pokračovanie} \\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & $-0.88$ & $[-1.45;\; -0.30]$ \\
+2 & $+0.13$ & $[-0.60;\; +1.03]$ \\
+3 & $-0.06$ & $[-0.71;\; +0.79]$ \\
+4 & $-1.06$ & $[-1.66;\; -0.55]$ \\
+5 & $-0.20$ & $[-0.85;\; +0.53]$ \\
+6 & $-1.12$ & $[-1.71;\; -0.60]$ \\
+7 & $-1.01$ & $[-1.59;\; -0.43]$ \\
+8 & $+0.89$ & $[-0.08;\; +2.11]$ \\
+9 & $+0.93$ & $[-0.08;\; +2.15]$ \\
+10 & $+0.27$ & $[-0.51;\; +1.27]$ \\
+11 & $+0.56$ & $[-0.33;\; +1.57]$ \\
+12 & $+0.37$ & $[-0.46;\; +1.41]$ \\
+13 & $+0.56$ & $[-0.32;\; +1.63]$ \\
+14 & $+0.80$ & $[-0.24;\; +1.86]$ \\
+15 & $+0.56$ & $[-0.39;\; +1.63]$ \\
+16 & $+0.09$ & $[-0.70;\; +0.93]$ \\
+17 & $-0.09$ & $[-0.80;\; +0.68]$ \\
+18 & $+0.78$ & $[-0.23;\; +1.95]$ \\
+19 & $+0.21$ & $[-0.57;\; +1.14]$ \\
+20 & $+0.79$ & $[-0.19;\; +1.90]$ \\
+21 & $+0.20$ & $[-0.57;\; +1.16]$ \\
+22 & $+0.27$ & $[-0.57;\; +1.15]$ \\
+23 & $+0.36$ & $[-0.53;\; +1.29]$ \\
+24 & $-1.42$ & $[-2.08;\; -0.83]$ \\
+25 & $-1.03$ & $[-1.64;\; -0.51]$ \\
+26 & $+1.06$ & $[-0.01;\; +2.34]$ \\
+27 & $-1.00$ & $[-1.61;\; -0.43]$ \\
+28 & $-0.20$ & $[-0.83;\; +0.54]$ \\
+29 & $-0.86$ & $[-1.46;\; -0.31]$ \\
+30 & $+0.38$ & $[-0.51;\; +1.31]$ \\
+31 & $+0.98$ & $[-0.11;\; +2.24]$ \\
+32 & $+1.04$ & $[-0.09;\; +2.27]$ \\
+33 & $-1.05$ & $[-1.64;\; -0.49]$ \\
+34 & $+0.97$ & $[-0.04;\; +2.20]$ \\
+35 & $-0.25$ & $[-0.94;\; +0.44]$ \\
+36 & $-0.49$ & $[-1.18;\; +0.22]$ \\
+37 & $-0.88$ & $[-1.49;\; -0.34]$ \\
+38 & $+0.93$ & $[-0.09;\; +2.18]$ \\
+39 & $+0.01$ & $[-0.69;\; +0.89]$ \\
+40 & $-0.25$ & $[-0.91;\; +0.50]$ \\
+41 & $+0.76$ & $[-0.20;\; +1.98]$ \\
+42 & $+0.55$ & $[-0.36;\; +1.59]$ \\
+43 & $-2.57$ & $[-3.54;\; -1.75]$ \\
+44 & $+0.79$ & $[-0.23;\; +1.88]$ \\
+45 & $+0.99$ & $[-0.03;\; +2.27]$ \\
+46 & $-0.38$ & $[-0.95;\; +0.31]$ \\
+47 & $+0.55$ & $[-0.42;\; +1.59]$ \\
+48 & $-0.04$ & $[-0.74;\; +0.82]$ \\
+49 & $-1.02$ & $[-1.58;\; -0.45]$ \\
+50 & $-0.56$ & $[-1.15;\; +0.05]$ \\
+51 & $+0.54$ & $[-0.33;\; +1.60]$ \\
+\end{longtable}
+\endgroup
+
+\subsection{Učitelia}
+\label{app:theta_ucitelia}
+
+\begingroup\footnotesize
+\begin{longtable}{rllr}
+\caption{Posteriórne odhady latentnej schopnosti $\theta$ — učitelia (jedoskupinový 2PL IRT model). Skratky statusu: uč.\ = učiteľ v praxi; neakt.\ = vyštudovaný, neaktívny; Bc.1/Bc.2 = 1./2.--3. roč.\ Bc.; Mgr.\ = 1.--2. roč.\ Mgr.}
+\label{tab:app_theta_ucitelia} \\
+\toprule
+ID & Status & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endfirsthead
+\toprule
+ID & Status & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endhead
+\midrule \multicolumn{4}{r}{\footnotesize pokračovanie} \\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & uč. & $+0.93$ & $[-0.21;\; +2.24]$ \\
+2 & Bc.2 & $+0.88$ & $[-0.18;\; +2.13]$ \\
+3 & uč. & $-1.12$ & $[-1.69;\; -0.57]$ \\
+4 & Bc.2 & $+1.05$ & $[-0.18;\; +2.34]$ \\
+5 & Bc.2 & $-0.51$ & $[-1.08;\; +0.19]$ \\
+6 & uč. & $+0.12$ & $[-0.73;\; +1.06]$ \\
+7 & Bc.1 & $-0.75$ & $[-1.28;\; -0.12]$ \\
+8 & Bc.1 & $+0.23$ & $[-0.56;\; +1.27]$ \\
+9 & Bc.2 & $+0.94$ & $[-0.14;\; +2.22]$ \\
+10 & Bc.2 & $-1.45$ & $[-2.02;\; -0.92]$ \\
+11 & uč. & $-1.85$ & $[-2.48;\; -1.29]$ \\
+12 & Bc.2 & $+0.76$ & $[-0.33;\; +1.97]$ \\
+13 & Bc.1 & $-0.66$ & $[-1.23;\; -0.05]$ \\
+14 & Bc.2 & $+0.74$ & $[-0.25;\; +2.05]$ \\
+15 & Bc.2 & $-0.40$ & $[-1.08;\; +0.31]$ \\
+16 & neakt. & $-0.02$ & $[-0.76;\; +0.87]$ \\
+17 & uč. & $+0.58$ & $[-0.37;\; +1.64]$ \\
+18 & Bc.2 & $-0.70$ & $[-1.25;\; -0.08]$ \\
+19 & Mgr. & $-1.05$ & $[-1.60;\; -0.51]$ \\
+20 & uč. & $+0.00$ & $[-0.75;\; +0.94]$ \\
+21 & uč. & $+0.28$ & $[-0.53;\; +1.32]$ \\
+22 & uč. & $-0.02$ & $[-0.79;\; +0.88]$ \\
+23 & Bc.1 & $-0.15$ & $[-0.83;\; +0.74]$ \\
+24 & uč. & $+0.22$ & $[-0.68;\; +1.19]$ \\
+25 & Mgr. & $-1.04$ & $[-1.56;\; -0.49]$ \\
+26 & uč. & $+0.40$ & $[-0.53;\; +1.45]$ \\
+27 & Bc.1 & $+0.36$ & $[-0.54;\; +1.34]$ \\
+28 & uč. & $-0.63$ & $[-1.25;\; +0.03]$ \\
+29 & uč. & $+0.73$ & $[-0.31;\; +1.94]$ \\
+30 & uč. & $+0.99$ & $[-0.09;\; +2.35]$ \\
+31 & uč. & $+0.99$ & $[-0.15;\; +2.17]$ \\
+32 & uč. & $-1.50$ & $[-2.06;\; -0.96]$ \\
+33 & Bc.1 & $+0.06$ & $[-0.72;\; +0.98]$ \\
+34 & uč. & $+0.46$ & $[-0.44;\; +1.58]$ \\
+35 & uč. & $+0.73$ & $[-0.35;\; +1.90]$ \\
+36 & uč. & $+0.73$ & $[-0.22;\; +1.97]$ \\
+37 & uč. & $+0.62$ & $[-0.43;\; +1.76]$ \\
+38 & Bc.2 & $+0.43$ & $[-0.48;\; +1.50]$ \\
+39 & Bc.2 & $-0.23$ & $[-0.94;\; +0.53]$ \\
+40 & Bc.2 & $+0.86$ & $[-0.21;\; +2.15]$ \\
+41 & uč. & $-0.45$ & $[-1.07;\; +0.24]$ \\
+42 & Bc.2 & $+0.73$ & $[-0.35;\; +1.87]$ \\
+43 & Bc.2 & $+0.10$ & $[-0.72;\; +1.06]$ \\
+44 & Mgr. & $-0.02$ & $[-0.81;\; +0.83]$ \\
+45 & uč. & $-0.53$ & $[-1.12;\; +0.15]$ \\
+46 & uč. & $+0.73$ & $[-0.22;\; +1.95]$ \\
+47 & uč. & $+0.73$ & $[-0.31;\; +1.92]$ \\
+48 & uč. & $+0.25$ & $[-0.57;\; +1.23]$ \\
+49 & Bc.2 & $-0.28$ & $[-0.96;\; +0.47]$ \\
+50 & Bc.2 & $-0.38$ & $[-0.97;\; +0.41]$ \\
+51 & Bc.2 & $-0.86$ & $[-1.42;\; -0.28]$ \\
+52 & Bc.2 & $+0.80$ & $[-0.26;\; +2.03]$ \\
+53 & Bc.2 & $+0.42$ & $[-0.46;\; +1.55]$ \\
+54 & Bc.2 & $+0.35$ & $[-0.59;\; +1.38]$ \\
+55 & Bc.2 & $-0.88$ & $[-1.48;\; -0.32]$ \\
+56 & Bc.2 & $-2.11$ & $[-2.80;\; -1.51]$ \\
+57 & Bc.2 & $+0.22$ & $[-0.61;\; +1.30]$ \\
+58 & uč. & $-0.81$ & $[-1.34;\; -0.24]$ \\
+59 & uč. & $+0.78$ & $[-0.20;\; +2.06]$ \\
+60 & Bc.2 & $+0.42$ & $[-0.56;\; +1.51]$ \\
+61 & uč. & $+0.73$ & $[-0.36;\; +2.03]$ \\
+62 & Bc.2 & $-2.78$ & $[-3.61;\; -1.98]$ \\
+63 & uč. & $-0.61$ & $[-1.22;\; -0.01]$ \\
+64 & uč. & $-0.39$ & $[-1.03;\; +0.33]$ \\
+65 & Mgr. & $+0.16$ & $[-0.66;\; +1.07]$ \\
+66 & uč. & $-0.34$ & $[-0.96;\; +0.42]$ \\
+67 & Bc.2 & $-0.61$ & $[-1.19;\; +0.04]$ \\
+68 & uč. & $+0.15$ & $[-0.62;\; +1.19]$ \\
+69 & Mgr. & $+0.98$ & $[-0.11;\; +2.32]$ \\
+70 & uč. & $-0.04$ & $[-0.78;\; +0.84]$ \\
+71 & uč. & $+0.75$ & $[-0.23;\; +2.00]$ \\
+72 & Bc.1 & $-1.79$ & $[-2.40;\; -1.24]$ \\
+73 & uč. & $-0.17$ & $[-0.88;\; +0.58]$ \\
+74 & neakt. & $-1.01$ & $[-1.59;\; -0.49]$ \\
+75 & uč. & $+0.13$ & $[-0.69;\; +1.08]$ \\
+76 & uč. & $+0.26$ & $[-0.53;\; +1.35]$ \\
+77 & Bc.2 & $-0.75$ & $[-1.31;\; -0.13]$ \\
+78 & uč. & $-0.13$ & $[-0.85;\; +0.66]$ \\
+79 & uč. & $-0.01$ & $[-0.75;\; +0.83]$ \\
+80 & uč. & $+0.79$ & $[-0.22;\; +2.04]$ \\
+81 & uč. & $-1.08$ & $[-1.66;\; -0.56]$ \\
+82 & uč. & $-0.08$ & $[-0.79;\; +0.82]$ \\
+83 & uč. & $+1.01$ & $[-0.20;\; +2.30]$ \\
+84 & uč. & $+0.32$ & $[-0.61;\; +1.36]$ \\
+85 & Bc.2 & $-0.45$ & $[-1.06;\; +0.24]$ \\
+86 & Bc.2 & $-1.32$ & $[-1.87;\; -0.79]$ \\
+87 & Mgr. & $+0.73$ & $[-0.34;\; +1.89]$ \\
+88 & Bc.2 & $-0.07$ & $[-0.78;\; +0.77]$ \\
+89 & uč. & $-0.25$ & $[-0.94;\; +0.53]$ \\
+90 & uč. & $-0.21$ & $[-0.92;\; +0.62]$ \\
+91 & uč. & $-0.78$ & $[-1.34;\; -0.22]$ \\
+92 & uč. & $-0.89$ & $[-1.44;\; -0.34]$ \\
+93 & uč. & $+0.90$ & $[-0.12;\; +2.19]$ \\
+94 & uč. & $-1.77$ & $[-2.37;\; -1.18]$ \\
+95 & Bc.2 & $-1.34$ & $[-1.88;\; -0.80]$ \\
+96 & uč. & $-0.37$ & $[-0.99;\; +0.35]$ \\
+97 & Bc.2 & $-0.71$ & $[-1.28;\; -0.14]$ \\
+98 & uč. & $+0.29$ & $[-0.63;\; +1.34]$ \\
+99 & uč. & $+0.77$ & $[-0.32;\; +1.96]$ \\
+100 & uč. & $+0.05$ & $[-0.73;\; +0.94]$ \\
+101 & uč. & $+1.10$ & $[-0.10;\; +2.55]$ \\
+102 & uč. & $+0.66$ & $[-0.25;\; +1.89]$ \\
+103 & uč. & $-1.44$ & $[-2.02;\; -0.91]$ \\
+104 & uč. & $+0.72$ & $[-0.36;\; +1.99]$ \\
+105 & Bc.2 & $+0.11$ & $[-0.72;\; +1.00]$ \\
+106 & uč. & $-0.89$ & $[-1.46;\; -0.34]$ \\
+107 & uč. & $-1.35$ & $[-1.87;\; -0.81]$ \\
+108 & uč. & $+0.22$ & $[-0.63;\; +1.24]$ \\
+109 & Bc.2 & $-1.42$ & $[-1.96;\; -0.89]$ \\
+110 & Bc.1 & $+0.17$ & $[-0.68;\; +1.14]$ \\
+111 & Bc.1 & $-0.37$ & $[-1.04;\; +0.37]$ \\
+112 & Bc.1 & $-0.80$ & $[-1.32;\; -0.20]$ \\
+113 & Bc.1 & $+0.28$ & $[-0.56;\; +1.28]$ \\
+114 & Bc.1 & $+0.53$ & $[-0.39;\; +1.68]$ \\
+115 & Bc.1 & $+0.25$ & $[-0.70;\; +1.20]$ \\
+116 & Bc.1 & $-0.35$ & $[-0.99;\; +0.35]$ \\
+117 & Bc.1 & $+0.80$ & $[-0.34;\; +1.98]$ \\
+118 & Bc.1 & $+0.04$ & $[-0.77;\; +0.93]$ \\
+119 & Bc.1 & $+0.32$ & $[-0.54;\; +1.37]$ \\
+120 & Bc.1 & $-1.00$ & $[-1.52;\; -0.42]$ \\
+121 & Bc.1 & $+0.36$ & $[-0.52;\; +1.44]$ \\
+122 & Bc.1 & $-0.14$ & $[-0.83;\; +0.70]$ \\
+123 & Bc.1 & $+0.05$ & $[-0.69;\; +0.99]$ \\
+124 & Bc.1 & $+0.19$ & $[-0.63;\; +1.18]$ \\
+125 & Bc.1 & $+0.08$ & $[-0.71;\; +1.01]$ \\
+126 & Bc.1 & $+0.72$ & $[-0.31;\; +1.94]$ \\
+127 & Bc.1 & $+0.37$ & $[-0.53;\; +1.48]$ \\
+128 & Bc.1 & $-0.75$ & $[-1.33;\; -0.14]$ \\
+129 & Bc.1 & $-0.15$ & $[-0.87;\; +0.64]$ \\
+130 & Bc.1 & $-0.05$ & $[-0.80;\; +0.77]$ \\
+131 & Bc.1 & $-0.18$ & $[-0.88;\; +0.65]$ \\
+132 & Bc.1 & $-0.22$ & $[-0.91;\; +0.52]$ \\
+133 & Bc.1 & $-0.38$ & $[-1.02;\; +0.40]$ \\
+134 & Bc.1 & $-0.85$ & $[-1.37;\; -0.25]$ \\
+135 & Bc.1 & $-0.91$ & $[-1.49;\; -0.36]$ \\
+136 & Bc.1 & $-1.00$ & $[-1.58;\; -0.44]$ \\
+137 & Bc.1 & $+0.30$ & $[-0.56;\; +1.35]$ \\
+138 & Bc.1 & $-0.46$ & $[-1.07;\; +0.24]$ \\
+139 & Bc.1 & $-1.68$ & $[-2.30;\; -1.11]$ \\
+140 & Bc.1 & $+0.72$ & $[-0.30;\; +1.89]$ \\
+141 & Bc.1 & $-0.89$ & $[-1.40;\; -0.30]$ \\
+142 & Bc.1 & $-1.53$ & $[-2.10;\; -1.00]$ \\
+143 & uč. & $+0.27$ & $[-0.65;\; +1.30]$ \\
+144 & uč. & $+0.48$ & $[-0.47;\; +1.58]$ \\
+145 & neakt. & $-0.21$ & $[-0.91;\; +0.57]$ \\
+146 & neakt. & $-0.17$ & $[-0.87;\; +0.69]$ \\
+147 & Bc.2 & $+1.03$ & $[-0.15;\; +2.37]$ \\
+148 & Mgr. & $-0.59$ & $[-1.15;\; +0.08]$ \\
+149 & Mgr. & $-1.12$ & $[-1.63;\; -0.56]$ \\
+150 & uč. & $+0.73$ & $[-0.35;\; +1.85]$ \\
+151 & uč. & $-0.08$ & $[-0.77;\; +0.78]$ \\
+152 & Bc.2 & $+0.56$ & $[-0.50;\; +1.69]$ \\
+153 & Bc.1 & $+0.25$ & $[-0.56;\; +1.31]$ \\
+154 & Bc.1 & $+0.31$ & $[-0.62;\; +1.30]$ \\
+155 & uč. & $+0.19$ & $[-0.72;\; +1.16]$ \\
+156 & uč. & $+0.31$ & $[-0.61;\; +1.32]$ \\
+157 & uč. & $+0.44$ & $[-0.49;\; +1.53]$ \\
+158 & uč. & $+0.76$ & $[-0.27;\; +2.01]$ \\
+159 & Mgr. & $+0.24$ & $[-0.60;\; +1.24]$ \\
+160 & Mgr. & $-0.50$ & $[-1.08;\; +0.16]$ \\
+161 & Mgr. & $+0.48$ & $[-0.45;\; +1.60]$ \\
+162 & Mgr. & $-0.31$ & $[-0.94;\; +0.41]$ \\
+163 & Mgr. & $-0.83$ & $[-1.37;\; -0.23]$ \\
+164 & Mgr. & $+0.94$ & $[-0.24;\; +2.21]$ \\
+165 & Mgr. & $+0.95$ & $[-0.19;\; +2.23]$ \\
+166 & Mgr. & $+0.96$ & $[-0.20;\; +2.22]$ \\
+167 & Mgr. & $+0.89$ & $[-0.23;\; +2.12]$ \\
+168 & Mgr. & $+0.24$ & $[-0.60;\; +1.28]$ \\
+169 & Mgr. & $-0.07$ & $[-0.84;\; +0.78]$ \\
+170 & Mgr. & $+0.78$ & $[-0.34;\; +1.96]$ \\
+171 & Mgr. & $-0.21$ & $[-0.92;\; +0.54]$ \\
+172 & Mgr. & $+0.54$ & $[-0.43;\; +1.68]$ \\
+173 & Bc.2 & $+0.98$ & $[-0.22;\; +2.27]$ \\
+174 & Mgr. & $+0.88$ & $[-0.20;\; +2.25]$ \\
+175 & Mgr. & $+0.66$ & $[-0.46;\; +1.89]$ \\
+\end{longtable}
+\endgroup
+
+% ---------------------------------------------------------------------------
+
+\section{Posteriórne odhady schopností \texorpdfstring{$\theta$}{theta} — viacskupinový model}
+\label{app:theta_mg}
+
+\subsection{Žiaci (referenčná skupina)}
+\label{app:theta_mg_ziaci}
+
+\begingroup\footnotesize
+\begin{longtable}{rlr}
+\caption{Posteriórne odhady $\theta$ — žiaci, viacskupinový 2PL model. Referenčná skupina: $\theta \sim \mathcal{N}(0, 1)$.}
+\label{tab:app_theta_mg_ziaci} \\
+\toprule
+Resp. & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endfirsthead
+\toprule
+Resp. & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endhead
+\midrule \multicolumn{3}{r}{\footnotesize pokračovanie} \\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & $-0.68$ & $[-1.18;\; -0.13]$ \\
+2 & $-0.03$ & $[-0.68;\; +0.71]$ \\
+3 & $-0.16$ & $[-0.77;\; +0.52]$ \\
+4 & $-0.84$ & $[-1.32;\; -0.32]$ \\
+5 & $-0.33$ & $[-0.88;\; +0.27]$ \\
+6 & $-0.96$ & $[-1.46;\; -0.48]$ \\
+7 & $-0.77$ & $[-1.26;\; -0.26]$ \\
+8 & $+0.98$ & $[-0.05;\; +2.26]$ \\
+9 & $+0.81$ & $[-0.24;\; +1.94]$ \\
+10 & $+0.69$ & $[-0.25;\; +1.86]$ \\
+11 & $+0.82$ & $[-0.19;\; +2.00]$ \\
+12 & $+0.02$ & $[-0.65;\; +0.82]$ \\
+13 & $+0.06$ & $[-0.64;\; +0.85]$ \\
+14 & $+0.33$ & $[-0.47;\; +1.28]$ \\
+15 & $+0.11$ & $[-0.60;\; +0.91]$ \\
+16 & $+0.02$ & $[-0.63;\; +0.80]$ \\
+17 & $-0.21$ & $[-0.81;\; +0.47]$ \\
+18 & $+0.34$ & $[-0.42;\; +1.29]$ \\
+19 & $+0.01$ & $[-0.63;\; +0.79]$ \\
+20 & $+0.76$ & $[-0.21;\; +1.97]$ \\
+21 & $-0.22$ & $[-0.82;\; +0.41]$ \\
+22 & $-0.28$ & $[-0.86;\; +0.33]$ \\
+23 & $+0.06$ & $[-0.63;\; +0.88]$ \\
+24 & $-1.40$ & $[-1.97;\; -0.90]$ \\
+25 & $-0.90$ & $[-1.39;\; -0.43]$ \\
+26 & $+0.90$ & $[-0.17;\; +2.15]$ \\
+27 & $-0.84$ & $[-1.33;\; -0.33]$ \\
+28 & $-0.43$ & $[-0.95;\; +0.19]$ \\
+29 & $-0.99$ & $[-1.50;\; -0.51]$ \\
+30 & $+0.07$ & $[-0.63;\; +0.86]$ \\
+31 & $+0.96$ & $[-0.07;\; +2.22]$ \\
+32 & $+0.87$ & $[-0.19;\; +2.11]$ \\
+33 & $-0.88$ & $[-1.35;\; -0.39]$ \\
+34 & $+0.96$ & $[-0.06;\; +2.28]$ \\
+35 & $+0.06$ & $[-0.62;\; +0.85]$ \\
+36 & $-0.53$ & $[-1.07;\; +0.00]$ \\
+37 & $-0.79$ & $[-1.33;\; -0.31]$ \\
+38 & $+0.79$ & $[-0.17;\; +2.03]$ \\
+39 & $-0.05$ & $[-0.68;\; +0.68]$ \\
+40 & $-0.24$ & $[-0.85;\; +0.39]$ \\
+41 & $+0.55$ & $[-0.33;\; +1.64]$ \\
+42 & $+0.10$ & $[-0.63;\; +0.87]$ \\
+43 & $-2.47$ & $[-3.39;\; -1.66]$ \\
+44 & $+0.79$ & $[-0.18;\; +1.98]$ \\
+45 & $+1.01$ & $[-0.05;\; +2.26]$ \\
+46 & $-0.37$ & $[-0.91;\; +0.24]$ \\
+47 & $+0.10$ & $[-0.56;\; +0.96]$ \\
+48 & $-0.50$ & $[-1.03;\; +0.05]$ \\
+49 & $-0.86$ & $[-1.36;\; -0.37]$ \\
+50 & $-0.61$ & $[-1.16;\; -0.11]$ \\
+51 & $+0.31$ & $[-0.47;\; +1.26]$ \\
+\end{longtable}
+\endgroup
+
+\subsection{Učitelia}
+\label{app:theta_mg_ucitelia}
+
+\begingroup\footnotesize
+\begin{longtable}{rllr}
+\caption{Posteriórne odhady $\theta$ — učitelia, viacskupinový 2PL model. Skupina: $\theta \sim \mathcal{N}(\mu_T, \sigma_T)$, $\mu_T = -0{,}03$, $\sigma_T = 0{,}67$.}
+\label{tab:app_theta_mg_ucitelia} \\
+\toprule
+ID & Status & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endfirsthead
+\toprule
+ID & Status & $\theta$ (medián) & 95\,\% HDI \\
+\midrule
+\endhead
+\midrule \multicolumn{4}{r}{\footnotesize pokračovanie} \\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & uč. & $+0.50$ & $[-0.32;\; +1.48]$ \\
+2 & Bc.2 & $+0.60$ & $[-0.28;\; +1.61]$ \\
+3 & uč. & $-0.91$ & $[-1.39;\; -0.42]$ \\
+4 & Bc.2 & $+0.68$ & $[-0.20;\; +1.72]$ \\
+5 & Bc.2 & $-0.38$ & $[-0.94;\; +0.21]$ \\
+6 & uč. & $+0.15$ & $[-0.50;\; +0.97]$ \\
+7 & Bc.1 & $-0.62$ & $[-1.13;\; -0.10]$ \\
+8 & Bc.1 & $+0.18$ & $[-0.50;\; +1.02]$ \\
+9 & Bc.2 & $+0.63$ & $[-0.22;\; +1.65]$ \\
+10 & Bc.2 & $-1.15$ & $[-1.66;\; -0.67]$ \\
+11 & uč. & $-1.44$ & $[-1.98;\; -0.88]$ \\
+12 & Bc.2 & $+0.62$ & $[-0.25;\; +1.60]$ \\
+13 & Bc.1 & $-0.47$ & $[-0.99;\; +0.12]$ \\
+14 & Bc.2 & $+0.42$ & $[-0.38;\; +1.28]$ \\
+15 & Bc.2 & $-0.24$ & $[-0.80;\; +0.40]$ \\
+16 & neakt. & $-0.01$ & $[-0.63;\; +0.71]$ \\
+17 & uč. & $+0.42$ & $[-0.36;\; +1.32]$ \\
+18 & Bc.2 & $-0.56$ & $[-1.08;\; -0.01]$ \\
+19 & Mgr. & $-0.77$ & $[-1.26;\; -0.26]$ \\
+20 & uč. & $+0.10$ & $[-0.58;\; +0.87]$ \\
+21 & uč. & $+0.18$ & $[-0.56;\; +0.97]$ \\
+22 & uč. & $-0.05$ & $[-0.69;\; +0.64]$ \\
+23 & Bc.1 & $-0.16$ & $[-0.76;\; +0.48]$ \\
+24 & uč. & $+0.21$ & $[-0.50;\; +1.04]$ \\
+25 & Mgr. & $-0.81$ & $[-1.27;\; -0.31]$ \\
+26 & uč. & $+0.39$ & $[-0.41;\; +1.29]$ \\
+27 & Bc.1 & $+0.11$ & $[-0.55;\; +0.93]$ \\
+28 & uč. & $-0.52$ & $[-1.04;\; +0.03]$ \\
+29 & uč. & $+0.61$ & $[-0.26;\; +1.57]$ \\
+30 & uč. & $+0.65$ & $[-0.24;\; +1.65]$ \\
+31 & uč. & $+0.65$ & $[-0.21;\; +1.70]$ \\
+32 & uč. & $-1.12$ & $[-1.63;\; -0.63]$ \\
+33 & Bc.1 & $-0.06$ & $[-0.70;\; +0.64]$ \\
+34 & uč. & $+0.32$ & $[-0.46;\; +1.19]$ \\
+35 & uč. & $+0.61$ & $[-0.23;\; +1.62]$ \\
+36 & uč. & $+0.48$ & $[-0.34;\; +1.39]$ \\
+37 & uč. & $+0.43$ & $[-0.37;\; +1.34]$ \\
+38 & Bc.2 & $+0.25$ & $[-0.47;\; +1.10]$ \\
+39 & Bc.2 & $-0.19$ & $[-0.80;\; +0.42]$ \\
+40 & Bc.2 & $+0.67$ & $[-0.17;\; +1.69]$ \\
+41 & uč. & $-0.35$ & $[-0.90;\; +0.24]$ \\
+42 & Bc.2 & $+0.57$ & $[-0.23;\; +1.60]$ \\
+43 & Bc.2 & $+0.08$ & $[-0.60;\; +0.80]$ \\
+44 & Mgr. & $-0.04$ & $[-0.65;\; +0.69]$ \\
+45 & uč. & $-0.37$ & $[-0.95;\; +0.19]$ \\
+46 & uč. & $+0.61$ & $[-0.28;\; +1.56]$ \\
+47 & uč. & $+0.61$ & $[-0.24;\; +1.62]$ \\
+48 & uč. & $+0.09$ & $[-0.57;\; +0.85]$ \\
+49 & Bc.2 & $-0.08$ & $[-0.74;\; +0.57]$ \\
+50 & Bc.2 & $-0.20$ & $[-0.76;\; +0.46]$ \\
+51 & Bc.2 & $-0.67$ & $[-1.16;\; -0.14]$ \\
+52 & Bc.2 & $+0.60$ & $[-0.20;\; +1.58]$ \\
+53 & Bc.2 & $+0.32$ & $[-0.47;\; +1.20]$ \\
+54 & Bc.2 & $+0.20$ & $[-0.50;\; +1.01]$ \\
+55 & Bc.2 & $-0.72$ & $[-1.22;\; -0.23]$ \\
+56 & Bc.2 & $-1.61$ & $[-2.24;\; -1.05]$ \\
+57 & Bc.2 & $+0.07$ & $[-0.66;\; +0.79]$ \\
+58 & uč. & $-0.60$ & $[-1.10;\; -0.06]$ \\
+59 & uč. & $+0.63$ & $[-0.21;\; +1.66]$ \\
+60 & Bc.2 & $+0.23$ & $[-0.48;\; +1.05]$ \\
+61 & uč. & $+0.62$ & $[-0.29;\; +1.57]$ \\
+62 & Bc.2 & $-2.13$ & $[-2.94;\; -1.38]$ \\
+63 & uč. & $-0.42$ & $[-0.99;\; +0.12]$ \\
+64 & uč. & $-0.28$ & $[-0.84;\; +0.33]$ \\
+65 & Mgr. & $+0.26$ & $[-0.45;\; +1.11]$ \\
+66 & uč. & $-0.19$ & $[-0.76;\; +0.48]$ \\
+67 & Bc.2 & $-0.43$ & $[-0.98;\; +0.14]$ \\
+68 & uč. & $+0.00$ & $[-0.64;\; +0.71]$ \\
+69 & Mgr. & $+0.69$ & $[-0.18;\; +1.72]$ \\
+70 & uč. & $-0.07$ & $[-0.69;\; +0.63]$ \\
+71 & uč. & $+0.62$ & $[-0.20;\; +1.57]$ \\
+72 & Bc.1 & $-1.40$ & $[-1.96;\; -0.85]$ \\
+73 & uč. & $-0.02$ & $[-0.67;\; +0.65]$ \\
+74 & neakt. & $-0.86$ & $[-1.35;\; -0.37]$ \\
+75 & uč. & $+0.10$ & $[-0.56;\; +0.90]$ \\
+76 & uč. & $+0.08$ & $[-0.60;\; +0.81]$ \\
+77 & Bc.2 & $-0.56$ & $[-1.08;\; -0.03]$ \\
+78 & uč. & $-0.10$ & $[-0.71;\; +0.61]$ \\
+79 & uč. & $-0.12$ & $[-0.72;\; +0.61]$ \\
+80 & uč. & $+0.61$ & $[-0.23;\; +1.58]$ \\
+81 & uč. & $-0.78$ & $[-1.31;\; -0.30]$ \\
+82 & uč. & $-0.03$ & $[-0.67;\; +0.64]$ \\
+83 & uč. & $+0.70$ & $[-0.19;\; +1.75]$ \\
+84 & uč. & $+0.22$ & $[-0.50;\; +1.05]$ \\
+85 & Bc.2 & $-0.35$ & $[-0.91;\; +0.23]$ \\
+86 & Bc.2 & $-1.02$ & $[-1.52;\; -0.53]$ \\
+87 & Mgr. & $+0.61$ & $[-0.26;\; +1.54]$ \\
+88 & Bc.2 & $-0.04$ & $[-0.70;\; +0.66]$ \\
+89 & uč. & $-0.26$ & $[-0.82;\; +0.36]$ \\
+90 & uč. & $-0.09$ & $[-0.70;\; +0.61]$ \\
+91 & uč. & $-0.54$ & $[-1.04;\; -0.00]$ \\
+92 & uč. & $-0.63$ & $[-1.15;\; -0.10]$ \\
+93 & uč. & $+0.61$ & $[-0.24;\; +1.60]$ \\
+94 & uč. & $-1.36$ & $[-1.88;\; -0.82]$ \\
+95 & Bc.2 & $-1.04$ & $[-1.56;\; -0.57]$ \\
+96 & uč. & $-0.29$ & $[-0.85;\; +0.34]$ \\
+97 & Bc.2 & $-0.55$ & $[-1.06;\; -0.02]$ \\
+98 & uč. & $+0.18$ & $[-0.47;\; +1.03]$ \\
+99 & uč. & $+0.46$ & $[-0.37;\; +1.35]$ \\
+100 & uč. & $+0.10$ & $[-0.61;\; +0.83]$ \\
+101 & uč. & $+0.75$ & $[-0.17;\; +1.75]$ \\
+102 & uč. & $+0.40$ & $[-0.36;\; +1.30]$ \\
+103 & uč. & $-1.08$ & $[-1.58;\; -0.59]$ \\
+104 & uč. & $+0.44$ & $[-0.29;\; +1.37]$ \\
+105 & Bc.2 & $+0.04$ & $[-0.62;\; +0.78]$ \\
+106 & uč. & $-0.64$ & $[-1.15;\; -0.13]$ \\
+107 & uč. & $-1.06$ & $[-1.55;\; -0.56]$ \\
+108 & uč. & $+0.06$ & $[-0.58;\; +0.82]$ \\
+109 & Bc.2 & $-1.08$ & $[-1.60;\; -0.59]$ \\
+110 & Bc.1 & $+0.03$ & $[-0.65;\; +0.73]$ \\
+111 & Bc.1 & $-0.26$ & $[-0.82;\; +0.37]$ \\
+112 & Bc.1 & $-0.65$ & $[-1.13;\; -0.12]$ \\
+113 & Bc.1 & $+0.28$ & $[-0.46;\; +1.09]$ \\
+114 & Bc.1 & $+0.35$ & $[-0.39;\; +1.22]$ \\
+115 & Bc.1 & $+0.26$ & $[-0.44;\; +1.13]$ \\
+116 & Bc.1 & $-0.16$ & $[-0.80;\; +0.47]$ \\
+117 & Bc.1 & $+0.65$ & $[-0.24;\; +1.63]$ \\
+118 & Bc.1 & $+0.13$ & $[-0.58;\; +0.93]$ \\
+119 & Bc.1 & $+0.25$ & $[-0.52;\; +1.08]$ \\
+120 & Bc.1 & $-0.79$ & $[-1.28;\; -0.28]$ \\
+121 & Bc.1 & $+0.29$ & $[-0.48;\; +1.15]$ \\
+122 & Bc.1 & $-0.15$ & $[-0.74;\; +0.52]$ \\
+123 & Bc.1 & $+0.08$ & $[-0.56;\; +0.84]$ \\
+124 & Bc.1 & $+0.14$ & $[-0.53;\; +0.94]$ \\
+125 & Bc.1 & $+0.02$ & $[-0.66;\; +0.75]$ \\
+126 & Bc.1 & $+0.44$ & $[-0.35;\; +1.39]$ \\
+127 & Bc.1 & $+0.33$ & $[-0.42;\; +1.21]$ \\
+128 & Bc.1 & $-0.68$ & $[-1.19;\; -0.16]$ \\
+129 & Bc.1 & $+0.05$ & $[-0.60;\; +0.77]$ \\
+130 & Bc.1 & $+0.03$ & $[-0.63;\; +0.77]$ \\
+131 & Bc.1 & $-0.23$ & $[-0.81;\; +0.41]$ \\
+132 & Bc.1 & $-0.23$ & $[-0.81;\; +0.39]$ \\
+133 & Bc.1 & $-0.34$ & $[-0.88;\; +0.28]$ \\
+134 & Bc.1 & $-0.61$ & $[-1.16;\; -0.12]$ \\
+135 & Bc.1 & $-0.76$ & $[-1.26;\; -0.27]$ \\
+136 & Bc.1 & $-0.78$ & $[-1.27;\; -0.26]$ \\
+137 & Bc.1 & $+0.09$ & $[-0.57;\; +0.91]$ \\
+138 & Bc.1 & $-0.37$ & $[-0.91;\; +0.21]$ \\
+139 & Bc.1 & $-1.24$ & $[-1.75;\; -0.72]$ \\
+140 & Bc.1 & $+0.48$ & $[-0.33;\; +1.40]$ \\
+141 & Bc.1 & $-0.66$ & $[-1.16;\; -0.13]$ \\
+142 & Bc.1 & $-1.18$ & $[-1.70;\; -0.68]$ \\
+143 & uč. & $+0.20$ & $[-0.52;\; +1.01]$ \\
+144 & uč. & $+0.25$ & $[-0.42;\; +1.10]$ \\
+145 & neakt. & $-0.16$ & $[-0.76;\; +0.50]$ \\
+146 & neakt. & $-0.14$ & $[-0.75;\; +0.51]$ \\
+147 & Bc.2 & $+0.68$ & $[-0.18;\; +1.70]$ \\
+148 & Mgr. & $-0.43$ & $[-0.94;\; +0.17]$ \\
+149 & Mgr. & $-0.94$ & $[-1.42;\; -0.44]$ \\
+150 & uč. & $+0.60$ & $[-0.28;\; +1.58]$ \\
+151 & uč. & $-0.10$ & $[-0.74;\; +0.51]$ \\
+152 & Bc.2 & $+0.36$ & $[-0.38;\; +1.30]$ \\
+153 & Bc.1 & $+0.13$ & $[-0.53;\; +0.92]$ \\
+154 & Bc.1 & $+0.32$ & $[-0.45;\; +1.16]$ \\
+155 & uč. & $+0.15$ & $[-0.55;\; +1.00]$ \\
+156 & uč. & $+0.30$ & $[-0.42;\; +1.19]$ \\
+157 & uč. & $+0.27$ & $[-0.49;\; +1.08]$ \\
+158 & uč. & $+0.47$ & $[-0.36;\; +1.42]$ \\
+159 & Mgr. & $+0.16$ & $[-0.53;\; +1.02]$ \\
+160 & Mgr. & $-0.36$ & $[-0.92;\; +0.22]$ \\
+161 & Mgr. & $+0.33$ & $[-0.46;\; +1.16]$ \\
+162 & Mgr. & $-0.22$ & $[-0.80;\; +0.44]$ \\
+163 & Mgr. & $-0.69$ & $[-1.18;\; -0.18]$ \\
+164 & Mgr. & $+0.64$ & $[-0.23;\; +1.65]$ \\
+165 & Mgr. & $+0.64$ & $[-0.25;\; +1.69]$ \\
+166 & Mgr. & $+0.63$ & $[-0.22;\; +1.67]$ \\
+167 & Mgr. & $+0.61$ & $[-0.25;\; +1.60]$ \\
+168 & Mgr. & $+0.02$ & $[-0.58;\; +0.84]$ \\
+169 & Mgr. & $-0.08$ & $[-0.71;\; +0.58]$ \\
+170 & Mgr. & $+0.49$ & $[-0.33;\; +1.44]$ \\
+171 & Mgr. & $-0.07$ & $[-0.70;\; +0.64]$ \\
+172 & Mgr. & $+0.35$ & $[-0.43;\; +1.25]$ \\
+173 & Bc.2 & $+0.55$ & $[-0.30;\; +1.52]$ \\
+174 & Mgr. & $+0.39$ & $[-0.39;\; +1.29]$ \\
+175 & Mgr. & $+0.40$ & $[-0.35;\; +1.36]$ \\
+\end{longtable}
+\endgroup
+
+\end{document}
